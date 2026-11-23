@@ -292,8 +292,8 @@ void fws_child_run(struct fws_child_ctx *child_ctx_p) {
 			} else if (data_ctx_p->fd == timer_fd) {
 				/* SECTION: Timer */
 				u64 timer_event_free = 0;
-				ret = read(timer_fd, &timer_event_free, sizeof(timer_event_free));
-				if (ret < 0) {
+				const s64 read_ret = read(timer_fd, &timer_event_free, sizeof(timer_event_free));
+				if (read_ret < 0) {
 					if (errno == EAGAIN) {
 						break;
 					}
@@ -430,18 +430,18 @@ s32 fws_parent_run(struct fws_parent_ctx *parent_ctx_p) {
 		if (ep_event.events & (EPOLLIN|EPOLLHUP)) {
 			char read_buf[8192] = {};
 			s32 read_flag = 0;
-			s32 read_acc = 0;
+			s64 read_acc = 0;
 			while (true) {
-				ret = read(ep_event.data.fd, read_buf, sizeof(read_buf)-1);
-				if (ret <= 0) {
-					if (ret == 0) {
+				const s64 read_ret = read(ep_event.data.fd, read_buf, sizeof(read_buf)-1);
+				if (read_ret <= 0) {
+					if (read_ret == 0) {
 						read_flag = 2;
 						break;
 					}
 					if (errno == EAGAIN) {
 						break;
 					}
-					FAC_ERR("%s, read_acc: %d\n", strerror(errno), read_acc);
+					FAC_ERR("%s, read_acc: %ld\n", strerror(errno), read_acc);
 					if (ep_event.events & EPOLLHUP) {
 						FAC_ERR("EPOLLHUP\n");
 						read_flag = 2;
@@ -450,7 +450,7 @@ s32 fws_parent_run(struct fws_parent_ctx *parent_ctx_p) {
 					read_flag = 1;
 					continue;
 				}
-				read_acc += ret;
+				read_acc += (s32)read_ret;
 			}
 			if (read_flag == 1) {
 				continue;
@@ -472,8 +472,8 @@ s32 fws_parent_run(struct fws_parent_ctx *parent_ctx_p) {
 				if (*p == '1') {
 					net_nft_dos_ban(parent_ctx_p->conf_p, nft_ctx, p+1, parent_ctx_p->conf_p->ban_time);
 				} else if (*p == '2') {
-					ret = write(log_fd, p+1, n-1);
-					if (ret < 0) {
+					const s64 write_ret = write(log_fd, p+1, n-1);
+					if (write_ret < 0) {
 						FAC_ERR("%s\n", strerror(errno));
 					}
 					fdatasync(log_fd);
@@ -804,7 +804,7 @@ static s32 _fws_443_run(struct fws_data_ctx *data_ctx_p) {
 		/* get nft_i */
 		struct fws_nft *nft_arr = data_ctx_p->nft_arr_p;
 		u32 nft_i = 0;
-		for (u64 i=0; i<nft_arr_cap; i++) {
+		for (u32 i=0; i<nft_arr_cap; i++) {
 			s32 ip_cmp = memcmp(nft_arr[i].ip_buf, client_ip_buf, 16);
 			if (ip_cmp == 0) {
 				nft_i = i;
@@ -839,8 +839,8 @@ static s32 _fws_443_run(struct fws_data_ctx *data_ctx_p) {
 					goto out;
 				}
 				nft_buf[nft_n] = '\0';
-				ret = write(data_ctx_p->write_fd, nft_buf, (u64)(nft_n+1));
-				if (ret < 0) {
+				const s64 write_ret = write(data_ctx_p->write_fd, nft_buf, (u64)(nft_n+1));
+				if (write_ret < 0) {
 					FAC_ERR("%s\n", strerror(errno));
 				}
 			}
@@ -918,7 +918,7 @@ out:
 			FAC_ERR("log fail to record\n");
 		} else {
 			log_buf[log_acc] = '\0';
-			const s32 write_ret = write(data_ctx_p->write_fd, log_buf, (u64)(log_acc+1));
+			const s64 write_ret = write(data_ctx_p->write_fd, log_buf, (u64)(log_acc+1));
 			if (write_ret < 0) {
 				FAC_ERR("%s\n", strerror(errno));
 			}

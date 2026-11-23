@@ -250,7 +250,7 @@ static s32 _type_u32_parse(u64 conf_idx, const char *p_base, struct fws_conf *co
 		return -1;
 	}
 	u32 *member = (u32*)((u8*)conf_p + conf_lookup_arr[conf_idx].offset);
-	*member = num;
+	*member = (u32)num;
 
 	return 0;
 }
@@ -595,5 +595,5 @@ static s32 _tool_get_str_n(const char *p_start, u64 max_n) {
 		return -1;
 	}
 
-	return n;
+	return (s32)n;
 }

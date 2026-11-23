@@ -33,7 +33,8 @@ s32 net_http_req_parse(char *req_buf, struct fws_http_req *http_req, const char 
 	_uri_parse(http_req);
 
 	for (u64 i=0; i<strnlen(req_buf, req_max); i++) {
-		req_buf[i] = tolower(req_buf[i]);
+		const s32 c = tolower(req_buf[i]);
+		req_buf[i] = (char)c;
 	}
 
 	_header_parse(req_buf, http_req, domain, domain_n);
@@ -567,7 +568,7 @@ static s32 _cache_get(char *dst, u64 dst_max, const char *src_cache, u64 src_cac
 
 	s32 cache_cnt = 0;
 	u32 cache_acc = 0;
-	s32 cache_rem = src_cache_len;
+	s32 cache_rem = (s32)src_cache_len;
 	const char *p1 = src_cache;
 	/* Get cache_cnt */
 	while (true) {
@@ -580,8 +581,8 @@ static s32 _cache_get(char *dst, u64 dst_max, const char *src_cache, u64 src_cac
 			break;
 		}
 		cache_cnt++;
-		cache_acc += cache_n + 1;
-		cache_rem -= (cache_n - 1);
+		cache_acc += (u32)cache_n + 1;
+		cache_rem -= (s32)(cache_n - 1);
 		if (cache_rem <= 0) {
 			break;
 		}
@@ -591,7 +592,7 @@ static s32 _cache_get(char *dst, u64 dst_max, const char *src_cache, u64 src_cac
 	bool is_find = false;
 	const char *p_start = src_cache;
 	cache_acc = 0;
-	cache_rem = src_cache_len;
+	cache_rem = (s32)src_cache_len;
 	while (cache_cnt > 0) {
 		const char *p_end = memchr(p_start, '[', (u32)cache_rem);
 		if (p_end == nullptr) {
@@ -606,8 +607,8 @@ static s32 _cache_get(char *dst, u64 dst_max, const char *src_cache, u64 src_cac
 		memcpy(cache_buf, p_start, (u64)cache_len);
 		cache_buf[cache_len] = '\0';
 		p_start = p_end + 1;
-		cache_acc += cache_len + 1;
-		cache_rem -= (cache_len - 1);
+		cache_acc += (u32)cache_len + 1;
+		cache_rem -= ((s32)cache_len - 1);
 		if (cache_rem < 0) {
 			FAC_ERR(FAC_ERR_RANGE);
 			return -1;
@@ -627,7 +628,7 @@ static s32 _cache_get(char *dst, u64 dst_max, const char *src_cache, u64 src_cac
 		arr_len++;
 		const char *p_arr_start = p_start;
 		s32 arr_acc = 0;
-		s32 arr_rem = arr_len;
+		s32 arr_rem = (s32)arr_len;
 		while (true) {
 			const char *p_arr_end = memchr(p_arr_start, ',', (u32)arr_rem);
 			if (p_arr_end == nullptr) {
@@ -652,8 +653,8 @@ static s32 _cache_get(char *dst, u64 dst_max, const char *src_cache, u64 src_cac
 			}
 
 			p_arr_start = p_arr_end + 1;
-			arr_acc += ext_len + 1;
-			arr_rem -= (ext_len - 1);
+			arr_acc += (s32)ext_len + 1;
+			arr_rem -= ((s32)ext_len - 1);
 			if (arr_rem <= 0) {
 				break;
 			}
@@ -666,7 +667,7 @@ static s32 _cache_get(char *dst, u64 dst_max, const char *src_cache, u64 src_cac
 
 		s64 cache_arr_len = p_end - p_start;
 		p_start = p_end + 1;
-		cache_acc += cache_arr_len + 1;
+		cache_acc += (u32)cache_arr_len + 1;
 		cache_cnt--;
 	}
 

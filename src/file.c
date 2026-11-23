@@ -121,7 +121,7 @@ static s32 _uri_path_build(struct fws_file *file) {
 
 	static constexpr char html_ext_str[] = ".html";
 	constexpr u64 html_ext_str_len = sizeof(html_ext_str) - 1;
-	s32 size = file->uri_path_n - html_ext_str_len;
+	s32 size = (s32)file->uri_path_n - (s32)html_ext_str_len;
 	if (size <= 0) {
 		return 0;
 	}

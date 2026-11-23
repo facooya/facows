@@ -169,8 +169,8 @@ s32 net_80_443_redir(s32 client_80_fd, const struct fws_conf *conf_p) {
 		goto out;
 	}
 	snprintf(res_buf, res_n, res_301_fmt, host_buf, http_req.uri);
-	ret = send(client_80_fd, res_buf, strnlen(res_buf, res_n), 0);
-	if (ret < 0) {
+	const s64 send_ret = send(client_80_fd, res_buf, strnlen(res_buf, res_n), 0);
+	if (send_ret < 0) {
 		ret = -1;
 		goto out;
 	}

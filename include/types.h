@@ -139,7 +139,7 @@ struct fws_swap_ctx {
 struct fws_parent_ctx {
 	s32 pipe_read_fd;
 	s32 pipe_write_fd;
-	s64 pid;
+	s32 pid;
 	s32 *sig_flag_opq_p;
 
 	struct fws_conf *conf_p;

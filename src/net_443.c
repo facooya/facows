@@ -53,7 +53,12 @@ s32 net_443_read(struct fws_data_ctx *client_ctx) {
 	}
 	while (true) {
 		ERR_clear_error();
-		const s32 read_ret = SSL_read(ssl, client_ctx->req_buf+acc_read_n, buf_n-acc_read_n-1);
+		const s32 read_n = (s32)(buf_n - acc_read_n) - 1;
+		if (read_n < 0) { 
+			ret = -1;
+			goto out;
+		}
+		const s32 read_ret = SSL_read(ssl, client_ctx->req_buf+acc_read_n, read_n);
 
 		if (read_ret <= 0) {
 			err_code = SSL_get_error(ssl, read_ret);
@@ -120,7 +125,7 @@ s32 net_443_write(struct fws_data_ctx *client_ctx, char *src_buf, u64 buf_size) 
 	s32 err_code = 0;
 
 	ERR_clear_error();
-	const s32 write_ret = SSL_write(ssl, src_buf, buf_size);
+	const s32 write_ret = SSL_write(ssl, src_buf, (s32)buf_size);
 
 	if (write_ret > 0) {
 		ret = 1;
@@ -180,8 +185,8 @@ s32 net_443_file_write(struct fws_data_ctx *client_ctx, const char *path) {
 	if (client_ctx->file_len > 0) {
 		read_acc_size = client_ctx->file_len;
 	}
-	ret = lseek(fd, read_acc_size, SEEK_SET);
-	if (ret < 0) {
+	const s64 lseek_ret = lseek(fd, read_acc_size, SEEK_SET);
+	if (lseek_ret < 0) {
 		fprintf(stderr, "net_443_file_write(): lseek(): error\n");
 		ret = -1;
 		goto out;
@@ -319,7 +324,7 @@ s32 net_443_res_write(struct fws_data_ctx *client_ctx, struct fws_http_res *http
 	res_buf_p += sizeof(res_last_str)-1;
 	res_buf_p = '\0';
 
-	const u32 res_len = strnlen(res_buf, res_buf_cap);
+	const u64 res_len = strnlen(res_buf, res_buf_cap);
 	if (res_len == res_buf_cap) {
 		FAC_ERR(FAC_ERR_LIMIT);
 		ret = -1;
