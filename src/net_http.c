@@ -107,10 +107,9 @@ s32 net_http_res_build(const struct fws_conf *conf_p, const struct tm *fws_time,
 
 		/* [info]
 		*(p_ext_start-1) == '['
-		*p_ext_end == ']'
 		*/
 		while (ext_n > 0) {
-			const char *p_ext_end = memchr(p_ext_start, ',', (u64)ext_n);
+			p_ext_end = memchr(p_ext_start, ',', (u64)ext_n);
 			if (p_ext_end == nullptr) {
 				p_ext_end = memchr(p_ext_start, ']', (u64)ext_n);
 				if (p_ext_end == nullptr) {
@@ -343,9 +342,9 @@ static s32 _header_parse(const char *req_buf, struct fws_http_req *http_req, con
 							memcpy(http_req->subdomain, "www", sizeof("www"));
 						} else {
 							p2 = p1;
-							for (u64 i=0; i<sizeof(http_req->subdomain); i++) {
-								if (p2[i] == '.') {
-									p2 += i;
+							for (u64 j=0; j<sizeof(http_req->subdomain); j++) {
+								if (p2[j] == '.') {
+									p2 += j;
 									break;
 								}
 							}
@@ -366,26 +365,26 @@ static s32 _header_parse(const char *req_buf, struct fws_http_req *http_req, con
 						const char *p3 = nullptr;
 						const char *p4 = nullptr;
 						s32 flag = 0;
-						for (u64 i=0; i<sizeof(os_type)/sizeof(os_type[0]); i++) {
+						for (u64 j=0; j<sizeof(os_type)/sizeof(os_type[0]); j++) {
 							p3 = p1;
 							while (true) {
 								s64 os_pn = p2 - p3 + 1;
 								if (os_pn < 0) {
 									return -1;
 								}
-								p4 = memchr(p3, os_type[i][0], (u64)os_pn);
+								p4 = memchr(p3, os_type[j][0], (u64)os_pn);
 								if (p4 == nullptr) {
 									break;
 								}
-								u64 os_n = strnlen(os_type[i], os_max);
+								u64 os_n = strnlen(os_type[j], os_max);
 								if (os_n == os_max) {
 									fprintf(stderr, "_header_parse(): warning: os_n == os_max\n");
 								} else {
 									os_n++; /* Add null character */
 								}
-								ret = memcmp(p4, os_type[i], os_n);
+								ret = memcmp(p4, os_type[j], os_n);
 								if (ret == 0) {
-									memcpy(http_req->os, os_type[i], os_n);
+									memcpy(http_req->os, os_type[j], os_n);
 									flag = 1;
 									break;
 								} else {
@@ -402,26 +401,26 @@ static s32 _header_parse(const char *req_buf, struct fws_http_req *http_req, con
 
 						const u64 browser_max = sizeof(((struct fws_http_req *) nullptr)->browser);
 						flag = 0;
-						for (u64 i=0; i<sizeof(browser_type)/sizeof(browser_type[0]); i++) {
+						for (u64 j=0; j<sizeof(browser_type)/sizeof(browser_type[0]); j++) {
 							p3 = p1;
 							while (true) {
 								s64 browser_pn = p2 - (p3 + 1);
 								if (browser_pn < 0) {
 									return -1;
 								}
-								p4 = memchr(p3, browser_type[i][0], (u64)browser_pn);
+								p4 = memchr(p3, browser_type[j][0], (u64)browser_pn);
 								if (p4 == nullptr) {
 									break;
 								}
-								u64 browser_n = strnlen(browser_type[i], browser_max);
+								u64 browser_n = strnlen(browser_type[j], browser_max);
 								if (browser_n == browser_max) {
 									fprintf(stderr, "_header_parse(): warning: browser_n == browser_max\n");
 								} else {
 									browser_n++; /* Add null character */
 								}
-								ret = memcmp(p4, browser_type[i], browser_n);
+								ret = memcmp(p4, browser_type[j], browser_n);
 								if (ret == 0) {
-									memcpy(http_req->browser, browser_type[i], browser_n);
+									memcpy(http_req->browser, browser_type[j], browser_n);
 									flag = 1;
 									break;
 								} else {

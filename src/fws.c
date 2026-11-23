@@ -432,7 +432,7 @@ s32 fws_parent_run(struct fws_parent_ctx *parent_ctx_p) {
 			s32 read_flag = 0;
 			s32 read_acc = 0;
 			while (true) {
-				s32 ret = read(ep_event.data.fd, read_buf, sizeof(read_buf)-1);
+				ret = read(ep_event.data.fd, read_buf, sizeof(read_buf)-1);
 				if (ret <= 0) {
 					if (ret == 0) {
 						read_flag = 2;
@@ -460,7 +460,7 @@ s32 fws_parent_run(struct fws_parent_ctx *parent_ctx_p) {
 			read_buf[read_acc] = '\0';
 
 			bool is_continue = false;
-			const char *p = read_buf;
+			p = read_buf;
 			while (read_acc > 0) {
 				u64 n = strnlen(p, (u64)read_acc);
 				if (n == (u64)read_acc) {
