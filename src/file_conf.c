@@ -249,9 +249,7 @@ static s32 _type_u32_parse(u64 conf_idx, const char *p_base, struct fws_conf *co
 		FAC_ERR(FAC_ERR_RANGE);
 		return -1;
 	}
-	u32 *member = (u32*)((u8*)conf_p + conf_lookup_arr[conf_idx].offset);
-	*member = (u32)num;
-
+	memcpy((u8*)conf_p+conf_lookup_arr[conf_idx].offset, (u32*)&num, sizeof(u32));
 	return 0;
 }
 
@@ -276,8 +274,7 @@ static s32 _type_u16_parse(u64 conf_idx, const char *p_base, struct fws_conf *co
 		FAC_ERR(FAC_ERR_RANGE);
 		return -1;
 	}
-	u16 *member = (u16*)((u8*)conf_p + conf_lookup_arr[conf_idx].offset);
-	*member = (u16)num;
+	memcpy((u8*)conf_p+conf_lookup_arr[conf_idx].offset, (u16*)&num, sizeof(u16));
 	return 0;
 }
 

@@ -584,6 +584,8 @@ static s32 _fws_443_run(struct fws_data_ctx *data_ctx_p) {
 	constexpr u32 logReqParse = 3;
 	constexpr u32 logErrSSL = 4;
 	constexpr u32 logErrSyscall = 5;
+	s32 log_acc = 0;
+	u32 log_flag = 0;
 
 	const u8 *client_ip_buf = data_ctx_p->client_ip_buf;
 	char ip_buf[INET6_ADDRSTRLEN] = {};
@@ -613,7 +615,7 @@ static s32 _fws_443_run(struct fws_data_ctx *data_ctx_p) {
 
 	char log_buf[1024] = {};
 	memset(log_buf, 0, sizeof(log_buf));
-	s32 log_acc = snprintf(log_buf, sizeof(log_buf), "%d%s %s", 2, ip_buf, time_buf);
+	log_acc = snprintf(log_buf, sizeof(log_buf), "%d%s %s", 2, ip_buf, time_buf);
 	if (log_acc < 0) {
 		FAC_ERR("output error\n");
 		ret = -1;
@@ -626,7 +628,6 @@ static s32 _fws_443_run(struct fws_data_ctx *data_ctx_p) {
 
 	char err_buf[256] = {};
 	u64 err_code = 0;
-	u32 log_flag = 0;
 	if (data_ctx_p->ssl_status == SSL_STATUS_NEW) {
 		SSL_CTX *ssl_ctx_p = (SSL_CTX *) data_ctx_p->ssl_ctx_opq_p;
 		ERR_clear_error();

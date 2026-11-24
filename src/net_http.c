@@ -23,7 +23,7 @@ static s32 _header_parse(const char *req_buf, struct fws_http_req *http_req,
 		const char *domain, u64 domain_n);
 //static s32 _err_check(const struct fws_http_req *http_req);
 static s32 _etag_get(char *dst, const char *src, const char *path);
-static s32 _cache_get(char *dst, u64 dst_max, const char *src_cache, u64 src_cache_len,
+static s32 _cache_get(char *dst, const char *src_cache, u64 src_cache_len,
 		const char *src_ext);
 
 s32 net_http_req_parse(char *req_buf, struct fws_http_req *http_req, const char *domain, u64 domain_n) {
@@ -141,8 +141,7 @@ s32 net_http_res_build(const struct fws_conf *conf_p, const struct tm *fws_time,
 				memcpy(http_res->content, p_start, (u64)mime_len);
 
 				u64 cache_len = strnlen(conf_p->cache, sizeof(conf_p->cache));
-				const s32 cache_ret = _cache_get(http_res->cache, sizeof(http_res->cache),
-						conf_p->cache, cache_len, ext_buf);
+				const s32 cache_ret = _cache_get(http_res->cache, conf_p->cache, cache_len, ext_buf);
 				if (cache_ret < 0) {
 					return -1;
 				}
@@ -485,6 +484,9 @@ static s32 _header_parse(const char *req_buf, struct fws_http_req *http_req, con
 						memcpy(http_req->etag, p_etag_start, (u64)etag_len);
 						http_req->etag[etag_len] = '\0';
 						break;
+
+					default:
+						break;
 				}
 				break;
 			}
@@ -560,11 +562,12 @@ out:
 	return ret;
 }
 
-static s32 _cache_get(char *dst, u64 dst_max, const char *src_cache, u64 src_cache_len,
+static s32 _cache_get(char *dst, const char *src_cache, u64 src_cache_len,
 		const char *src_ext) {
 	constexpr char no_cache_str[] = "no-cache";
 	constexpr u64 no_cache_len = sizeof(no_cache_str)-1;
-	char cache_buf[dst_max] = {};
+	constexpr u64 cache_max = sizeof(((struct fws_http_res*)nullptr)->cache);
+	char cache_buf[cache_max] = {};
 
 	s32 cache_cnt = 0;
 	u32 cache_acc = 0;
