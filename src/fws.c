@@ -192,7 +192,7 @@ void fws_child_run(struct fws_child_ctx *child_ctx_p) {
 		goto out;
 	}
 
-	_Atomic s32 *sig_flag_p = (_Atomic s32 *) child_ctx_p->sig_flag_opq_p;
+	_Atomic s32 *sig_flag_p = child_ctx_p->sig_flag;
 	printf("Facows start\n");
 	while (true) {
 		errno = 0;
@@ -270,7 +270,7 @@ void fws_child_run(struct fws_child_ctx *child_ctx_p) {
 						sizeof(client_addr.sin6_addr.s6_addr));
 				ctl_data_ctx_p->write_fd = child_ctx_p->pipe_write_fd;
 				ctl_data_ctx_p->nft_arr_p = nft_arr_p;
-				ctl_data_ctx_p->sig_flag_opq_p = (s32*)sig_flag_p;
+				ctl_data_ctx_p->sig_flag = sig_flag_p;
 				ctl_data_ctx_p->conf_p = child_ctx_p->conf_p;
 				ctl_data_ctx_p->fd = client_fd;
 				ctl_data_ctx_p->ssl_ctx_opq_p = (u8*)ssl_ctx_p;
@@ -416,7 +416,7 @@ s32 fws_parent_run(struct fws_parent_ctx *parent_ctx_p) {
 		ret = epoll_wait(ep_fd, &ep_event, 1, -1);
 		if (ret < 0) {
 			const s32 ep_err = errno;
-			_Atomic s32 *sig_flag_p = (_Atomic s32 *) parent_ctx_p->sig_flag_opq_p;
+			_Atomic s32 *sig_flag_p = parent_ctx_p->sig_flag;
 			const s32 sig_cond = (*sig_flag_p == SIGINT || *sig_flag_p == SIGTERM);
 			const s32 ep_cond = (ep_err == EINTR && sig_cond);
 			if (ep_cond == 1) {

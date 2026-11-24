@@ -18,7 +18,7 @@ struct fws_data_ctx {
 	s32 write_fd;
 	s32 ssl_status;
 	s32 epfd;
-	s32 *sig_flag_opq_p;
+	_Atomic s32 *sig_flag;
 	char file_path[1024];
 	u8 client_ip_buf[16];
 	u8 *ssl_ctx_opq_p;
@@ -106,41 +106,11 @@ struct fws_file {
 	s64 size;
 };
 
-struct fws_thrd_ctx {
-	s32 fd;
-	s32 write_fd;
-	s32 *thrd_n_opq_p;
-	s32 *sig_flag_opq_p;
-
-	u8 client_ip_buf[16];
-	u8 *ssl_ctx_opq_p;
-	u8 *nft_lock_opq_p;
-	struct fws_conf *conf_p;
-	struct fws_nft **nft_arr_pp;
-};
-
-struct fws_thrd_80_ctx {
-	struct fws_conf *conf_p;
-	s32 fd;
-	s32 *thrd_n_opq_p;
-};
-
-struct fws_swap_ctx {
-	s64 global_time;
-	s64 swap_time;
-	s32 *thrd_n_opq_p;
-	u8 *nft_lock_opq_p;
-	s32 *sig_flag_opq_p;
-	struct fws_nft **nft_arr_pp;
-	struct fws_nft *nft_swap_arr_p;
-	struct fws_conf *conf_p;
-};
-
 struct fws_parent_ctx {
 	s32 pipe_read_fd;
 	s32 pipe_write_fd;
 	s32 pid;
-	s32 *sig_flag_opq_p;
+	_Atomic s32 *sig_flag;
 
 	struct fws_conf *conf_p;
 };
@@ -148,7 +118,7 @@ struct fws_parent_ctx {
 struct fws_child_ctx {
 	s32 pipe_read_fd;
 	s32 pipe_write_fd;
-	s32 *sig_flag_opq_p;
+	_Atomic s32 *sig_flag;
 
 	struct fws_conf *conf_p;
 };

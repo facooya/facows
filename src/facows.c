@@ -114,7 +114,7 @@ s32 main(s32 argc, char **argv) {
 		}
 		child_ctx_p->pipe_read_fd = pipe_read_fd;
 		child_ctx_p->pipe_write_fd = pipe_write_fd;
-		child_ctx_p->sig_flag_opq_p = (s32 *) &sig_flag;
+		child_ctx_p->sig_flag = &sig_flag;
 		child_ctx_p->conf_p = &conf;
 
 		fws_child_run(child_ctx_p);
@@ -130,7 +130,7 @@ s32 main(s32 argc, char **argv) {
 		}
 		parent_ctx_p->pipe_read_fd = pipe_read_fd;
 		parent_ctx_p->pipe_write_fd = pipe_write_fd;
-		parent_ctx_p->sig_flag_opq_p = (s32 *) &sig_flag;
+		parent_ctx_p->sig_flag = &sig_flag;
 		parent_ctx_p->pid = pid;
 		parent_ctx_p->conf_p = &conf;
 

@@ -1,8 +1,8 @@
 # Maintained by Facooya and Fanone Facooya, 2026
 
 CC = gcc
-CFLAGS_C2O = -Wall -Wextra -Werror -Wshadow -Wconversion -Wsign-conversion -Wcast-align=strict \
-	-Wundef -Wstrict-prototypes -Wmissing-prototypes -Wpedantic -Wnull-dereference \
+CFLAGS_C2O = -Wall -Wextra -Werror -Wconversion -Wsign-conversion -Wcast-qual -Wcast-align=strict \
+	-Wshadow -Wundef -Wstrict-prototypes -Wmissing-prototypes -Wpedantic -Wnull-dereference \
 	-Wswitch-enum -Wswitch-default -Wvla -Wduplicated-cond -Wduplicated-branches -Wlogical-op \
 	-O2 -g -fstack-protector-all -fsanitize=address,undefined -std=c23 -D_GNU_SOURCE
 CFLAGS_O2B = -g -fstack-protector-all -fsanitize=address,undefined
