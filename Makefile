@@ -43,6 +43,7 @@ install:
 	mkdir -p /usr/share/facows
 
 	cp build/facows /usr/local/bin/
+	cp etc/facows /etc/logrotate.d/
 
 	cp etc/facows.service /etc/systemd/system/
 	systemctl daemon-reload
@@ -64,6 +65,7 @@ uninstall:
 	systemctl daemon-reload
 
 	rm /usr/local/bin/facows
+	rm /etc/logrotate.d/facows
 	rm -r /var/log/facows
 	rm -r /etc/facows/
 	rm -r /usr/share/facows/

@@ -31,11 +31,12 @@ Site of use `Facows`: `dev.facooya.com`.
 ### Dependency Install
 ```sh
 sudo apt update
-sudo apt install git make gcc libssl-dev nftables libnftables-dev
+sudo apt install git make gcc logrotate libssl-dev nftables libnftables-dev
 ```
 - `git` - For the `git clone`
 - `make` - Build for facows
 - `gcc` - Compile for C
+- `logrotate` - Log rotate
 - `libssl-dev` - Open ssl library in C
 - `nftables` - Network filter for IP ban
 - `libnftables-dev` - Network filter library in C
@@ -117,6 +118,7 @@ Manual path:
 ```sh
 /usr/local/bin/facows # For 'ExecStart' path in 'systemd'.
 /etc/systemd/system/facows.service # For 'systemd'.
+/etc/logrotate.d/facows # Log rotate rules for Facows.
 
 /etc/facows/ # For configuration to 'Facows'.
 /usr/share/facows/ # For error pages.
