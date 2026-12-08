@@ -379,12 +379,11 @@ static s32 _header_parse(const char *req_buf, struct fws_http_req *http_req, con
 								u64 os_n = strnlen(os_type[j], os_max);
 								if (os_n == os_max) {
 									fprintf(stderr, "_header_parse(): warning: os_n == os_max\n");
-								} else {
-									os_n++; /* Add null character */
 								}
 								ret = memcmp(p4, os_type[j], os_n);
 								if (ret == 0) {
 									memcpy(http_req->os, os_type[j], os_n);
+									http_req->os[os_n] = '\0';
 									flag = 1;
 									break;
 								} else {
@@ -415,12 +414,11 @@ static s32 _header_parse(const char *req_buf, struct fws_http_req *http_req, con
 								u64 browser_n = strnlen(browser_type[j], browser_max);
 								if (browser_n == browser_max) {
 									fprintf(stderr, "_header_parse(): warning: browser_n == browser_max\n");
-								} else {
-									browser_n++; /* Add null character */
 								}
 								ret = memcmp(p4, browser_type[j], browser_n);
 								if (ret == 0) {
 									memcpy(http_req->browser, browser_type[j], browser_n);
+									http_req->browser[browser_n] = '\0';
 									flag = 1;
 									break;
 								} else {
