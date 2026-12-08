@@ -428,11 +428,20 @@ s32 fws_parent_run(struct fws_parent_ctx *parent_ctx_p) {
 		}
 
 		if (ep_event.events & (EPOLLIN|EPOLLHUP)) {
-			char read_buf[8192] = {};
+			constexpr u32 read_buf_cap = 8192;
+			char read_buf[read_buf_cap] = {};
 			s32 read_flag = 0;
 			s64 read_acc = 0;
 			while (true) {
-				const s64 read_ret = read(ep_event.data.fd, read_buf, sizeof(read_buf)-1);
+				if (read_acc >= read_buf_cap) {
+					break;
+				}
+				s32 read_n = (s32)((s64)sizeof(read_buf) - read_acc) - 1;
+				if (read_n < 0) {
+					FAC_ERR("read_n < 0\n");
+					break;
+				}
+				const s64 read_ret = read(ep_event.data.fd, read_buf+read_acc, (u32)read_n);
 				if (read_ret <= 0) {
 					if (read_ret == 0) {
 						read_flag = 2;
@@ -457,6 +466,10 @@ s32 fws_parent_run(struct fws_parent_ctx *parent_ctx_p) {
 			} else if (read_flag == 2) {
 				break;
 			}
+			if (read_acc >= read_buf_cap) {
+				FAC_ERR("failed read_acc: maximum: %u, current: %ld\n", read_buf_cap, read_acc);
+				break;
+			}
 			read_buf[read_acc] = '\0';
 
 			bool is_continue = false;
@@ -478,7 +491,7 @@ s32 fws_parent_run(struct fws_parent_ctx *parent_ctx_p) {
 					}
 					fdatasync(log_fd);
 				} else {
-					FAC_ERR("unknown header: %s\n", p);
+					FAC_ERR("unknown header: %x, n: %lu, read_acc: %ld\n", *p, n, read_acc);
 					is_continue = true;
 					break;
 				}
