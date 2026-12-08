@@ -1,0 +1,9 @@
+# Maintained by Facooya and Fanone Facooya, 2026
+
+/var/log/facows/*.log {
+	daily
+	maxsize 10M
+	rotate 7
+	compress
+	copytruncate
+}
