@@ -13,6 +13,7 @@ struct fws_data_ctx {
 	u64 acc_read_n;
 	char file_buf[4096];
 	char req_buf[8192];
+	u32 event;
 	s32 want_write;
 	s32 fd;
 	s32 write_fd;

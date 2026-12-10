@@ -63,12 +63,14 @@ s32 net_443_read(struct fws_data_ctx *client_ctx) {
 		if (read_ret <= 0) {
 			err_code = SSL_get_error(ssl, read_ret);
 			if (err_code == SSL_ERROR_WANT_READ) {
+				client_ctx->event = EPOLLIN;
 				ctl.events = EPOLLIN;
 				ctl.data.ptr = (void *) client_ctx;
 				epoll_ctl(client_ctx->epfd, EPOLL_CTL_MOD, client_ctx->fd, &ctl);
 				client_ctx->acc_read_n = acc_read_n;
 				break;
 			} else if (err_code == SSL_ERROR_WANT_WRITE) {
+				client_ctx->event = EPOLLOUT;
 				ctl.events = EPOLLOUT;
 				ctl.data.ptr = (void *) client_ctx;
 				epoll_ctl(client_ctx->epfd, EPOLL_CTL_MOD, client_ctx->fd, &ctl);
@@ -97,7 +99,6 @@ s32 net_443_read(struct fws_data_ctx *client_ctx) {
 
 		char *end_ret = memmem(client_ctx->req_buf, acc_read_n, "\r\n\r\n", sizeof("\r\n\r\n")-1);
 		if (end_ret != nullptr) {
-			/* TODO: SSL_pending() */
 			client_ctx->req_buf[acc_read_n] = '\0';
 			client_ctx->acc_read_n = 0;
 			ret = 1;
@@ -107,7 +108,8 @@ s32 net_443_read(struct fws_data_ctx *client_ctx) {
 
 	ret = 0;
 out:
-	if (err_code != SSL_ERROR_WANT_WRITE) {
+	if (err_code != SSL_ERROR_WANT_WRITE && client_ctx->event != EPOLLIN) {
+		client_ctx->event = EPOLLIN;
 		ctl.events = EPOLLIN;
 		ctl.data.ptr = (void *) client_ctx;
 		epoll_ctl(client_ctx->epfd, EPOLL_CTL_MOD, client_ctx->fd, &ctl);

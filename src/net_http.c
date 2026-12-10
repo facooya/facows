@@ -21,6 +21,7 @@ static s32 _line_parse(const char *req_buf, struct fws_http_req *http_req);
 static s32 _uri_parse(struct fws_http_req *http_req);
 static s32 _header_parse(const char *req_buf, struct fws_http_req *http_req,
 		const char *domain, u64 domain_n);
+static void _header_parse__null_replace(struct fws_http_req *http_req);
 //static s32 _err_check(const struct fws_http_req *http_req);
 static s32 _etag_get(char *dst, const char *src, const char *path);
 static s32 _cache_get(char *dst, const char *src_cache, u64 src_cache_len,
@@ -497,7 +498,28 @@ static s32 _header_parse(const char *req_buf, struct fws_http_req *http_req, con
 		p1 = p2 + 2;
 	}
 
+	_header_parse__null_replace(http_req);
+
 	return 0;
+}
+
+static void _header_parse__null_replace(struct fws_http_req *http_req) {
+	if (http_req->lang[0] == '\0') {
+		http_req->lang[0] = '-';
+		http_req->lang[1] = '\0';
+	}
+	if (http_req->os[0] == '\0') {
+		http_req->os[0] = '-';
+		http_req->os[1] = '\0';
+	}
+	if (http_req->browser[0] == '\0') {
+		http_req->browser[0] = '-';
+		http_req->browser[1] = '\0';
+	}
+	if (http_req->subdomain[0] == '\0') {
+		http_req->subdomain[0] = '-';
+		http_req->subdomain[1] = '\0';
+	}
 }
 
 /*static s32 _err_check(const struct fws_http_req *http_req) {

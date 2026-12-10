@@ -618,8 +618,8 @@ static s32 _fws_443_run(struct fws_data_ctx *data_ctx_p) {
 		ret = -1;
 		goto out;
 	}
-	char time_buf[16] = {};
-	u64 strftime_ret = strftime(time_buf, sizeof(time_buf), "%Y%m%d%H%M%S", fws_time);
+	char time_buf[32] = {};
+	u64 strftime_ret = strftime(time_buf, sizeof(time_buf), "%Y-%m-%d %H:%M:%S", fws_time);
 	if (strftime_ret == 0) {
 		FAC_ERR(FAC_ERR_LEN);
 		ret = -1;
@@ -628,7 +628,7 @@ static s32 _fws_443_run(struct fws_data_ctx *data_ctx_p) {
 
 	char log_buf[1024] = {};
 	memset(log_buf, 0, sizeof(log_buf));
-	log_acc = snprintf(log_buf, sizeof(log_buf), "%d%s %s", 2, ip_buf, time_buf);
+	log_acc = snprintf(log_buf, sizeof(log_buf), "%d%s %s", 2, time_buf, ip_buf);
 	if (log_acc < 0) {
 		FAC_ERR("output error\n");
 		ret = -1;
@@ -736,184 +736,183 @@ static s32 _fws_443_run(struct fws_data_ctx *data_ctx_p) {
 	}
 
 	struct fws_http_req http_req = {};
-	while (true) {
-		if (data_ctx_p->want_write == 1) {
-			goto write;
-		}
-		ret = net_443_read(data_ctx_p);
-		if (ret < 0) {
-			data_ctx_p->want_write = 0;
-			data_ctx_p->file_len = 0;
-			log_flag |= (1 << logRead);
-			ret = -1;
-			goto out;
-		} else if (ret == 0) {
-			ret = 1;
-			goto out;
-		}
+	if (data_ctx_p->want_write == 1) {
+		goto write;
+	}
 
-		ret = net_http_req_parse(data_ctx_p->req_buf, &http_req, conf_p->domain, sizeof(conf_p->domain));
-		if (ret != 0) {
-			log_flag |= (1 << logReqParse);
-			ret = -1;
-			goto out;
-		}
+	ret = net_443_read(data_ctx_p);
+	if (ret < 0) {
+		data_ctx_p->want_write = 0;
+		data_ctx_p->file_len = 0;
+		log_flag |= (1 << logRead);
+		ret = -1;
+		goto out;
+	} else if (ret == 0) {
+		ret = 1;
+		goto out;
+	}
 
-		/* webroot = webroot + subdomain */
-		char web_root_buf[256] = {};
-		char *web_root_buf_p = web_root_buf;
-		u64 conf_web_root_len = strnlen(conf_p->web_root, sizeof(conf_p->web_root));
-		if (conf_web_root_len == sizeof(conf_p->web_root)) {
+	ret = net_http_req_parse(data_ctx_p->req_buf, &http_req, conf_p->domain, sizeof(conf_p->domain));
+	if (ret != 0) {
+		log_flag |= (1 << logReqParse);
+		ret = -1;
+		goto out;
+	}
+
+	/* webroot = webroot + subdomain */
+	char web_root_buf[256] = {};
+	char *web_root_buf_p = web_root_buf;
+	u64 conf_web_root_len = strnlen(conf_p->web_root, sizeof(conf_p->web_root));
+	if (conf_web_root_len == sizeof(conf_p->web_root)) {
+		FAC_ERR(FAC_ERR_LEN);
+		ret = -1;
+		goto out;
+	}
+	memcpy(web_root_buf_p, conf_p->web_root, conf_web_root_len);
+	web_root_buf_p += conf_web_root_len;
+	*web_root_buf_p = '\0';
+	if (http_req.subdomain[0] != '\0') {
+		*web_root_buf_p = '/';
+		web_root_buf_p++;
+		u64 req_subdomain_len = strnlen(http_req.subdomain, sizeof(http_req.subdomain));
+		if (req_subdomain_len == sizeof(http_req.subdomain)) {
 			FAC_ERR(FAC_ERR_LEN);
 			ret = -1;
 			goto out;
 		}
-		memcpy(web_root_buf_p, conf_p->web_root, conf_web_root_len);
-		web_root_buf_p += conf_web_root_len;
+		memcpy(web_root_buf_p, http_req.subdomain, req_subdomain_len);
+		web_root_buf_p += req_subdomain_len;
 		*web_root_buf_p = '\0';
-		if (http_req.subdomain[0] != '\0') {
-			*web_root_buf_p = '/';
-			web_root_buf_p++;
-			u64 req_subdomain_len = strnlen(http_req.subdomain, sizeof(http_req.subdomain));
-			if (req_subdomain_len == sizeof(http_req.subdomain)) {
+	}
+
+	struct fws_file file = {};
+	s32 status_code = file_parse(&file, &http_req, web_root_buf, sizeof(web_root_buf));
+	if (status_code == 301) {
+		ret = net_http_path_redir(&http_req, conf_p, &file, data_ctx_p);
+		if (ret < 0) {
+			ret = -1;
+			goto out;
+		}
+		ret = 0;
+		goto out;
+	} else if (status_code < 0) {
+		ret = -1;
+		goto out;
+	}
+
+	bool is_html = false;
+	u64 path_n = strnlen(file.path, sizeof(file.path));
+	if (path_n == sizeof(file.path)) {
+		FAC_ERR(FAC_ERR_LEN);
+		ret = -1;
+		goto out;
+	}
+	static const char html_ext_str[] = ".html";
+	char *path_p = file.path + path_n - (sizeof(html_ext_str) - 1);
+	ret = memcmp(path_p, html_ext_str, sizeof(html_ext_str));
+	if (ret == 0) {
+		is_html = true;
+	}
+	memcpy(data_ctx_p->file_path, file.path, path_n+1);
+
+	/* get nft_i */
+	struct fws_nft *nft_arr = data_ctx_p->nft_arr_p;
+	u32 nft_i = 0;
+	for (u32 i=0; i<nft_arr_cap; i++) {
+		s32 ip_cmp = memcmp(nft_arr[i].ip_buf, client_ip_buf, 16);
+		if (ip_cmp == 0) {
+			nft_i = i;
+			break;
+		}
+
+		static constexpr char empty_ip_buf[16] = {};
+		ip_cmp = memcmp(nft_arr[i].ip_buf, empty_ip_buf, 16);
+		if (ip_cmp == 0) {
+			nft_i = i;
+			memcpy(nft_arr[nft_i].ip_buf, client_ip_buf, 16);
+			break;
+		}
+		nft_i = i;
+	}
+
+	/* check dos at 429 */
+	if (nft_arr[nft_i].html_cnt > conf_p->lim_page || nft_arr[nft_i].no_html_cnt > conf_p->lim_res) {
+		nft_arr[nft_i].dos_cnt++;
+
+		if (conf_p->use_nft && nft_arr[nft_i].dos_cnt > conf_p->ban_lim) {
+			char nft_buf[INET6_ADDRSTRLEN+1] = {};
+			s32 nft_n = snprintf(nft_buf, sizeof(nft_buf)-1, "%d%s", 1, ip_buf);
+			if (nft_n < 0) {
+				FAC_ERR(FAC_ERR_RANGE);
+				ret = -1;
+				goto out;
+			}
+			if (nft_n >= (s32)sizeof(nft_buf)) {
 				FAC_ERR(FAC_ERR_LEN);
 				ret = -1;
 				goto out;
 			}
-			memcpy(web_root_buf_p, http_req.subdomain, req_subdomain_len);
-			web_root_buf_p += req_subdomain_len;
-			*web_root_buf_p = '\0';
+			nft_buf[nft_n] = '\0';
+			const s64 write_ret = write(data_ctx_p->write_fd, nft_buf, (u64)(nft_n+1));
+			if (write_ret < 0) {
+				FAC_ERR("%s\n", strerror(errno));
+			}
 		}
 
-		struct fws_file file = {};
-		s32 status_code = file_parse(&file, &http_req, web_root_buf, sizeof(web_root_buf));
-		if (status_code == 301) {
-			ret = net_http_path_redir(&http_req, conf_p, &file, data_ctx_p);
-			if (ret < 0) {
-				ret = -1;
-				goto out;
-			}
+		status_code = 429;
+		ret = net_443_err_write(data_ctx_p, status_code);
+		if (ret < 0) {
+			ret = -1;
+			goto out;
+		}
+		goto out;
+	}
+
+	/* check 429 */
+	if (is_html || status_code != 0) {
+		nft_arr[nft_i].html_cnt++;
+	} else {
+		nft_arr[nft_i].no_html_cnt++;
+	}
+	if (nft_arr[nft_i].html_cnt > conf_p->lim_page || nft_arr[nft_i].no_html_cnt > conf_p->lim_res) {
+		nft_arr[nft_i].dos_cnt++;
+		status_code = 429;
+	}
+
+	if (status_code != 0) {
+		ret = net_443_err_write(data_ctx_p, status_code);
+		if (ret < 0) {
+			ret = -1;
+			goto out;
+		}
+
+	} else {
+		struct fws_http_res http_res = {};
+		s32 res_ret = net_http_res_build(conf_p, fws_time,  &http_req, &http_res,
+				file.path, sizeof(file.path));
+
+		if (http_req.origin[0] != '\0') {
+			http_res.is_origin_self = net_http_origin_self_check(&http_req, conf_p);
+		}
+		if (conf_p->use_hsts) {
+			http_res.hsts_max_age = conf_p->hsts_max_age;
+		}
+		ret = net_443_res_write(data_ctx_p, &http_res, file.size, &http_req);
+		if (ret != 0) {
+			ret = -1;
+			goto out;
+		}
+		if (res_ret == 304) {
 			ret = 0;
 			goto out;
-		} else if (status_code < 0) {
-			ret = -1;
-			goto out;
 		}
-
-		bool is_html = false;
-		u64 path_n = strnlen(file.path, sizeof(file.path));
-		if (path_n == sizeof(file.path)) {
-			FAC_ERR(FAC_ERR_LEN);
-			ret = -1;
-			goto out;
-		}
-		static const char html_ext_str[] = ".html";
-		char *path_p = file.path + path_n - (sizeof(html_ext_str) - 1);
-		ret = memcmp(path_p, html_ext_str, sizeof(html_ext_str));
-		if (ret == 0) {
-			is_html = true;
-		}
-		memcpy(data_ctx_p->file_path, file.path, path_n+1);
-
-		/* get nft_i */
-		struct fws_nft *nft_arr = data_ctx_p->nft_arr_p;
-		u32 nft_i = 0;
-		for (u32 i=0; i<nft_arr_cap; i++) {
-			s32 ip_cmp = memcmp(nft_arr[i].ip_buf, client_ip_buf, 16);
-			if (ip_cmp == 0) {
-				nft_i = i;
-				break;
-			}
-
-			static constexpr char empty_ip_buf[16] = {};
-			ip_cmp = memcmp(nft_arr[i].ip_buf, empty_ip_buf, 16);
-			if (ip_cmp == 0) {
-				nft_i = i;
-				memcpy(nft_arr[nft_i].ip_buf, client_ip_buf, 16);
-				break;
-			}
-			nft_i = i;
-		}
-
-		/* check dos at 429 */
-		if (nft_arr[nft_i].html_cnt > conf_p->lim_page || nft_arr[nft_i].no_html_cnt > conf_p->lim_res) {
-			nft_arr[nft_i].dos_cnt++;
-
-			if (conf_p->use_nft && nft_arr[nft_i].dos_cnt > conf_p->ban_lim) {
-				char nft_buf[INET6_ADDRSTRLEN+1] = {};
-				s32 nft_n = snprintf(nft_buf, sizeof(nft_buf)-1, "%d%s", 1, ip_buf);
-				if (nft_n < 0) {
-					FAC_ERR(FAC_ERR_RANGE);
-					ret = -1;
-					goto out;
-				}
-				if (nft_n >= (s32)sizeof(nft_buf)) {
-					FAC_ERR(FAC_ERR_LEN);
-					ret = -1;
-					goto out;
-				}
-				nft_buf[nft_n] = '\0';
-				const s64 write_ret = write(data_ctx_p->write_fd, nft_buf, (u64)(nft_n+1));
-				if (write_ret < 0) {
-					FAC_ERR("%s\n", strerror(errno));
-				}
-			}
-
-			status_code = 429;
-			ret = net_443_err_write(data_ctx_p, status_code);
-			if (ret < 0) {
-				ret = -1;
-				goto out;
-			}
-			goto out;
-		}
-
-		/* check 429 */
-		if (is_html || status_code != 0) {
-			nft_arr[nft_i].html_cnt++;
-		} else {
-			nft_arr[nft_i].no_html_cnt++;
-		}
-		if (nft_arr[nft_i].html_cnt > conf_p->lim_page || nft_arr[nft_i].no_html_cnt > conf_p->lim_res) {
-			nft_arr[nft_i].dos_cnt++;
-			status_code = 429;
-		}
-
-		if (status_code != 0) {
-			ret = net_443_err_write(data_ctx_p, status_code);
-			if (ret < 0) {
-				ret = -1;
-				goto out;
-			}
-
-		} else {
-			struct fws_http_res http_res = {};
-			s32 res_ret = net_http_res_build(conf_p, fws_time,  &http_req, &http_res,
-					file.path, sizeof(file.path));
-
-			if (http_req.origin[0] != '\0') {
-				http_res.is_origin_self = net_http_origin_self_check(&http_req, conf_p);
-			}
-			if (conf_p->use_hsts) {
-				http_res.hsts_max_age = conf_p->hsts_max_age;
-			}
-			ret = net_443_res_write(data_ctx_p, &http_res, file.size, &http_req);
-			if (ret != 0) {
-				ret = -1;
-				goto out;
-			}
-			if (res_ret == 304) {
-				ret = 0;
-				goto out;
-			}
 write:
-			data_ctx_p->want_write = 0;
-			ret = net_443_file_write(data_ctx_p, data_ctx_p->file_path);
-			if (ret == 1) {
-				data_ctx_p->want_write = 1;
-				ret = 1;
-				goto out;
-			}
+		data_ctx_p->want_write = 0;
+		ret = net_443_file_write(data_ctx_p, data_ctx_p->file_path);
+		if (ret == 1) {
+			data_ctx_p->want_write = 1;
+			ret = 1;
+			goto out;
 		}
 	}
 
@@ -923,8 +922,10 @@ out:
 		if ((u64)log_acc > sizeof(log_buf)-1) {
 			FAC_ERR("log fail to record\n");
 		} else {
-			log_acc += snprintf(log_buf+log_acc, sizeof(log_buf)-(u64)log_acc, "%02u %s %s %s %s %s %s %s\n",
-					log_flag, http_req.version, http_req.method, http_req.subdomain,
+			log_acc += snprintf(log_buf+log_acc, sizeof(log_buf)-(u64)log_acc,
+					" %02u %u %s %s %s %s %s %s %s\n",
+					log_flag, data_ctx_p->conf_p->https_port,
+					http_req.version, http_req.method, http_req.subdomain,
 					http_req.uri, http_req.lang, http_req.os, http_req.browser);
 		}
 
