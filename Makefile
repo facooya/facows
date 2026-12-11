@@ -32,7 +32,7 @@ build/facows: $(OBJS)
 
 build/%.o: %.c | build/
 	mkdir -p $(dir $@)
-	$(CC) $(CFLAGS_C2O) -MMD -MP -Isrc -Iinclude -Ilib -c $< -o $@
+	$(CC) $(CFLAGS_C2O) -MMD -MP -Isrc -Iinclude -c $< -o $@
 
 build/:
 	mkdir -p $@

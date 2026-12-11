@@ -6,7 +6,7 @@
 #ifndef FWS_TYPES_H
 #define FWS_TYPES_H
 
-#include "factype.h"
+#include "fac/types.h"
 
 struct fws_data_ctx {
 	s64 file_len;

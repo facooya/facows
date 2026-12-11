@@ -3,10 +3,6 @@
  * Copyright 2026 Facooya and Fanone Facooya
  */
 
-#include "factype.h"
-#include "types.h"
-#include "net.h"
-
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -15,6 +11,10 @@
 #include <poll.h>
 #include <arpa/inet.h>
 #include <nftables/libnftables.h>
+
+#include "types.h"
+#include "net.h"
+#include "fac/types.h"
 
 static const char nft_init_fmt[] =
 	"add table netdev facows;\n"

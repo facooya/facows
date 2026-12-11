@@ -3,15 +3,15 @@
  * Copyright 2026 Facooya and Fanone Facooya
  */
 
-#include "factype.h"
-#include "types.h"
-#include "net.h"
-
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <errno.h>
 #include <sys/socket.h>
+
+#include "types.h"
+#include "net.h"
+#include "fac/types.h"
 
 s32 net_80_443_redir(s32 client_80_fd, const struct fws_conf *conf_p) {
 	static const char res_301_fmt[] = "HTTP/1.1 301 Moved Permanently\r\nLocation: https://%s%s\r\nContent-Length: 0\r\nConnection: close\r\nServer: Facooya-Web-Server\r\n\r\n";

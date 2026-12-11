@@ -3,11 +3,6 @@
  * Copyright 2026 Facooya and Fanone Facooya
  */
 
-#include "factype.h"
-#include "facerr.h"
-#include "types.h"
-#include "net.h"
-
 #include <stdio.h>
 #include <string.h>
 #include <errno.h>
@@ -20,6 +15,11 @@
 #include <sys/epoll.h>
 #include <openssl/ssl.h>
 #include <openssl/err.h>
+
+#include "types.h"
+#include "net.h"
+#include "fac/types.h"
+#include "fac/err.h"
 
 s32 net_443_init(u8 **ssl_ctx_opq, const struct fws_conf *config) {
 	SSL_CTX **ssl_ctx = (SSL_CTX **) ssl_ctx_opq;

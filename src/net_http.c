@@ -3,11 +3,6 @@
  * Copyright 2026 Facooya and Fanone Facooya
  */
 
-#include "factype.h"
-#include "facerr.h"
-#include "types.h"
-#include "net.h"
-
 #include <stdio.h>
 #include <string.h>
 #include <time.h>
@@ -16,6 +11,11 @@
 #include <unistd.h>
 #include <sys/stat.h>
 #include <openssl/ssl.h>
+
+#include "types.h"
+#include "net.h"
+#include "fac/types.h"
+#include "fac/err.h"
 
 static s32 _line_parse(const char *req_buf, struct fws_http_req *http_req);
 static s32 _uri_parse(struct fws_http_req *http_req);

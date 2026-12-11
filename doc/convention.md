@@ -81,10 +81,6 @@ struct a_st a_st = {0};
 
 ### Header
 ```c
-/* No header pollution */
-#include "factype.h"
-#include "facerr.h"
-
 /* ISO C */
 #include <stdio.h>
 #include <stdlib.h>
@@ -95,6 +91,11 @@ struct a_st a_st = {0};
 #include <sys/stat.h>
 
 /* External */
+
+/* Custom */
+#include "fac/types.h"
+#include "fac/err.h"
+
 ```
 
 ---

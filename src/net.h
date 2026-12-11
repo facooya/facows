@@ -6,7 +6,7 @@
 #ifndef FWS_NET_H
 #define FWS_NET_H
 
-#include "factype.h"
+#include "fac/types.h"
 
 struct nft_ctx;
 struct tm;

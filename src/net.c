@@ -3,16 +3,16 @@
  * Copyright 2026 Facooya and Fanone Facooya
  */
 
-#include "factype.h"
-#include "types.h"
-#include "net.h"
-
 #include <stdio.h>
 #include <string.h>
 #include <errno.h>
 #include <unistd.h>
 #include <sys/socket.h>
 #include <arpa/inet.h>
+
+#include "types.h"
+#include "net.h"
+#include "fac/types.h"
 
 s32 net_server_init(u16 port) {
 	struct sockaddr_in6 server_addr;

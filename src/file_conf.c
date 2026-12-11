@@ -3,12 +3,6 @@
  * Copyright 2026 Facooya and Fanone Facooya
  */
 
-#include "factype.h"
-#include "facerr.h"
-#include "facerr.h"
-#include "types.h"
-#include "file.h"
-
 #include <stdio.h>
 #include <stddef.h>
 #include <stdlib.h>
@@ -18,6 +12,11 @@
 #include <fcntl.h>
 #include <unistd.h>
 #include <sys/stat.h>
+
+#include "types.h"
+#include "file.h"
+#include "fac/types.h"
+#include "fac/err.h"
 
 /* Macros for 'facows.conf'. */
 enum {U32_T, U16_T, BOOL_T, CHAR_T, AP_T, MAP_T};

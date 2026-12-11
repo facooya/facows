@@ -3,13 +3,6 @@
  * Copyright 2026 Facooya and Fanone Facooya
  */
 
-#include "factype.h"
-#include "facerr.h"
-#include "types.h"
-#include "net.h"
-#include "file.h"
-#include "fws.h"
-
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -31,6 +24,13 @@
 #include <openssl/ssl.h>
 #include <openssl/err.h>
 #include <nftables/libnftables.h>
+
+#include "types.h"
+#include "net.h"
+#include "file.h"
+#include "fws.h"
+#include "fac/types.h"
+#include "fac/err.h"
 
 constexpr u64 nft_arr_cap = 1024;
 

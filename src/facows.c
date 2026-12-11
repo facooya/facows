@@ -3,13 +3,6 @@
  * Copyright 2026 Facooya and Fanone Facooya
  */
 
-#include "factype.h"
-#include "facerr.h"
-#include "types.h"
-#include "net.h"
-#include "file.h"
-#include "fws.h"
-
 #include <stdio.h>
 #include <stdlib.h>
 #include <signal.h>
@@ -18,6 +11,13 @@
 #include <assert.h>
 #include <fcntl.h>
 #include <unistd.h>
+
+#include "types.h"
+#include "net.h"
+#include "file.h"
+#include "fws.h"
+#include "fac/types.h"
+#include "fac/err.h"
 
 _Atomic s32 sig_flag = -1;
 

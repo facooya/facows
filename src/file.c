@@ -3,16 +3,16 @@
  * Copyright 2026 Facooya and Fanone Facooya
  */
 
-#include "factype.h"
-#include "facerr.h"
-#include "types.h"
-#include "file.h"
-
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <ctype.h>
 #include <sys/stat.h>
+
+#include "types.h"
+#include "file.h"
+#include "fac/types.h"
+#include "fac/err.h"
 
 static s32 _chr_to_hex(u8 c);
 static void _raw_path_build(char *path_buf, const char *uri_path,
