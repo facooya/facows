@@ -49,7 +49,7 @@ void fws_child_run(struct fws_child_ctx *child_ctx_p) {
 	s32 server_https_fd = -1;
 	s32 client_http_fd = -1;
 	s32 client_fd = -1;
-	s32 ret = 0;
+	s32 ret = -1;
 
 	nft_arr_p = calloc(nft_arr_cap, sizeof(struct fws_nft));
 	if (nft_arr_p == nullptr) {
@@ -317,6 +317,9 @@ void fws_child_run(struct fws_child_ctx *child_ctx_p) {
 
 	ret = 0;
 out:
+	if (ret < 0) {
+		ret *= 1;
+	}
 	SSL_CTX_free(ssl_ctx_p);
 	ssl_ctx_p = nullptr;
 	free(nft_arr_p);
