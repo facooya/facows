@@ -6,6 +6,7 @@
 #ifndef FWS_H
 #define FWS_H
 
+#include "types.h"
 #include "fac/types.h"
 
 void fws_child_run(struct fws_child_ctx *child_ctx);

@@ -3,6 +3,7 @@
  * Copyright 2026 Facooya and Fanone Facooya
  */
 
+#include "net.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -10,7 +11,6 @@
 #include <sys/socket.h>
 
 #include "types.h"
-#include "net.h"
 #include "fac/types.h"
 
 s32 net_80_443_redir(s32 client_80_fd, const struct fws_conf *conf_p) {

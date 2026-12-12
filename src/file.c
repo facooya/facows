@@ -3,6 +3,7 @@
  * Copyright 2026 Facooya and Fanone Facooya
  */
 
+#include "file.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -10,7 +11,6 @@
 #include <sys/stat.h>
 
 #include "types.h"
-#include "file.h"
 #include "fac/types.h"
 #include "fac/err.h"
 

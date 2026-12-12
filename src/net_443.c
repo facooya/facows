@@ -3,6 +3,7 @@
  * Copyright 2026 Facooya and Fanone Facooya
  */
 
+#include "net.h"
 #include <stdio.h>
 #include <string.h>
 #include <errno.h>
@@ -17,7 +18,6 @@
 #include <openssl/err.h>
 
 #include "types.h"
-#include "net.h"
 #include "fac/types.h"
 #include "fac/err.h"
 

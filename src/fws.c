@@ -3,6 +3,7 @@
  * Copyright 2026 Facooya and Fanone Facooya
  */
 
+#include "fws.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -28,7 +29,6 @@
 #include "types.h"
 #include "net.h"
 #include "file.h"
-#include "fws.h"
 #include "fac/types.h"
 #include "fac/err.h"
 

@@ -8,7 +8,8 @@
 
 #include <stdio.h>
 
-#define FAC_ERR(fmt, ...) fprintf(stderr, "%s:%d: %s():" fmt, __FILE__, __LINE__, __func__ __VA_OPT__(,) __VA_ARGS__)
+#define FAC_ERR(fmt, ...) fprintf(stderr, "%s:%d: %s():" fmt, \
+		__FILE__, __LINE__, __func__ __VA_OPT__(,) __VA_ARGS__)
 
 #define FAC_ERR_LIMIT "limit exceeded\n"
 #define FAC_ERR_LIM_N "limit exceeded: %lu\n"

@@ -6,6 +6,7 @@
 #ifndef FWS_FILE_H
 #define FWS_FILE_H
 
+#include "types.h"
 #include "fac/types.h"
 
 s32 file_parse(struct fws_file *file, const struct fws_http_req *http_req,

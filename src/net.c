@@ -3,6 +3,7 @@
  * Copyright 2026 Facooya and Fanone Facooya
  */
 
+#include "net.h"
 #include <stdio.h>
 #include <string.h>
 #include <errno.h>
@@ -11,7 +12,6 @@
 #include <arpa/inet.h>
 
 #include "types.h"
-#include "net.h"
 #include "fac/types.h"
 
 s32 net_server_init(u16 port) {

@@ -81,6 +81,9 @@ struct a_st a_st = {0};
 
 ### Header
 ```c
+/* Main header */
+#include "file.h"
+
 /* ISO C */
 #include <stdio.h>
 #include <stdlib.h>
@@ -91,8 +94,9 @@ struct a_st a_st = {0};
 #include <sys/stat.h>
 
 /* External */
+#include <external.h>
 
-/* Custom */
+/* Internal */
 #include "fac/types.h"
 #include "fac/err.h"
 
@@ -136,24 +140,16 @@ s32 func(void) {
 
     constexpr s32 buf_max = 1024;
     buf = calloc(buf_max, 1);
-    if (buf == nullptr) {
-        FAC_ERR(FAC_ERR_NULL);
-        ret = -1;
-        goto out;
-    }
+    FAC_OUT(!buf, ret, out, "calloc(): %s\n", strerror(errno));
 
     constexpr s32 file_str[] = "./file.txt";
     fd = open(file_str, O_RDONLY);
-    if (fd < 0) {
-        FAC_ERR(FAC_ERR_FD);
-        ret = -1;
-        goto out;
-    }
+    FAC_OUT(fd < 0, ret, out, "open(): %s\n", strerror(errno));
 
     ret = 0;
 out:
-    free(buf);
-    buf = nullptr;
+    FAC_FREE(buf, free, nullptr);
+    FAC_FREE(fd, close, -1);
 
     if (fd >= 0) {
         close(fd);
