@@ -16,6 +16,7 @@
 #include "types.h"
 #include "fac/types.h"
 #include "fac/err.h"
+#include "fac/out.h"
 
 static s32 _line_parse(const char *req_buf, struct fws_http_req *http_req);
 static s32 _uri_parse(struct fws_http_req *http_req);
@@ -28,18 +29,25 @@ static s32 _cache_get(char *dst, const char *src_cache, u64 src_cache_len,
 		const char *src_ext);
 
 s32 net_http_req_parse(char *req_buf, struct fws_http_req *http_req, const char *domain, u64 domain_n) {
+	s32 ret = -1;
 	constexpr u64 req_max = sizeof(((struct fws_data_ctx*)nullptr)->req_buf);
 	memset(http_req, 0, sizeof(struct fws_http_req));
-	_line_parse(req_buf, http_req);
-	_uri_parse(http_req);
+	ret = _line_parse(req_buf, http_req);
+	FAC_OUT(ret < 0, ret, out, "_line_parse(): failed\n");
+	ret = _uri_parse(http_req);
+	FAC_OUT(ret < 0, ret, out, "_uri_parse(): failed\n");
 
 	for (u64 i=0; i<strnlen(req_buf, req_max); i++) {
 		const s32 c = tolower(req_buf[i]);
 		req_buf[i] = (char)c;
 	}
 
-	_header_parse(req_buf, http_req, domain, domain_n);
-	return 0;
+	ret = _header_parse(req_buf, http_req, domain, domain_n);
+	FAC_OUT(ret < 0, ret, out, "_header_parse(): failed\n");
+
+	ret = 0;
+out:
+	return ret;
 }
 
 s32 net_http_res_build(const struct fws_conf *conf_p, const struct tm *fws_time,

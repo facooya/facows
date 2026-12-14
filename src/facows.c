@@ -58,9 +58,7 @@ s32 main(s32 argc, char **argv) {
 	FAC_OUT(ret < 0, ret, out, "sigaction(SIGPIPE): %s\n", strerror(errno));
 
 	struct fws_conf conf = {};
-	if (test_mode) {
-		conf.test_mode = true;
-	}
+	if (test_mode) conf.test_mode = true;
 	ret = file_conf_read(&conf, conf_path_p);
 	FAC_OUT(ret < 0, ret, out, "file_conf_read(): failed\n");
 
@@ -109,9 +107,7 @@ s32 main(s32 argc, char **argv) {
 
 	ret = 0;
 out:
-	if (ret < 0) {
-		ret *= -1;
-	}
+	if (ret < 0) ret *= -1;
 	FAC_FREE(child_ctx_p, free, nullptr);
 	FAC_FREE(parent_ctx_p, free, nullptr);
 	FAC_FREE(pipe_read_fd, close, -1);

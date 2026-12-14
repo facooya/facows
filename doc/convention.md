@@ -38,21 +38,20 @@ Verb for examples:
 
 ## Rules
 **Must**
-- Must not use overflow functions like `strlen()`.
 - Must use explicit type.
 - - `int a = 10;` -> `s32 a = 10;`
 - - `unsinged int a = 10;` -> `u32 a = 10;`
 - Must memory freed `mem = nullptr;`, and after file diescriptor closed `fd = -1`. E.g., `free(mem); mem = nullptr; if (fd >= 0) { close(fd); fd = -1; }`
 
 **Should**
-- Should not header pollution.
 - Should `s32 func_ret = func(); if (func_ret < 0)`, should not `if (func() < 0)`.
-- Readonly data should use `static constexpr` instead of `#define`.
 - Should use memory free or file descriptor close using `goto out;` and `out` label in function bottom.
 - Should use `void` parameter, if no parameters (e.g., `s32 func(void); ret = func();`).
 
 **May**
 - Order for parameters e.g., `func(dst, src, num)`, `func(dst, dst_n, src, src_n)`.
+- May oneline for `if` e.g., `if (true) break;`.
+- Readonly data may use `static constexpr` instead of `#define`.
 
 ---
 
