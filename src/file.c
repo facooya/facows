@@ -5,6 +5,7 @@
 
 #include "file.h"
 #include <stdio.h>
+#include <errno.h>
 #include <stdlib.h>
 #include <string.h>
 #include <ctype.h>
@@ -13,6 +14,7 @@
 #include "types.h"
 #include "fac/types.h"
 #include "fac/err.h"
+#include "fac/out.h"
 
 static s32 _chr_to_hex(u8 c);
 static void _raw_path_build(char *path_buf, const char *uri_path,
@@ -31,21 +33,15 @@ s32 file_parse(struct fws_file *file, const struct fws_http_req *http_req,
 	file->uri_path_n = http_req->path_n;
 
 	u64 web_root_len = strnlen(web_root, web_root_n);
-	if (web_root_len == web_root_n) {
-		FAC_ERR(FAC_ERR_LEN);
-		ret = -1;
-		goto out;
-	}
+	FAC_OUT(web_root_len == web_root_n, ret, out, "[err] strnlen(): web_root_len\n");
 
 	char path_buf[4096] = {};
 	_raw_path_build(path_buf, file->uri_path, web_root, web_root_len);
 
 	s32 code = _uri_path_build(file);
+	FAC_OUT(code < 0, ret, out, "[err] _uri_path_build()\n");
 	if (code == 301) {
 		ret = code;
-		goto out;
-	} else if (code < 0) {
-		ret = -1;
 		goto out;
 	}
 
@@ -56,18 +52,14 @@ s32 file_parse(struct fws_file *file, const struct fws_http_req *http_req,
 	}
 
 	path_rp = realpath(path_buf, nullptr);
-	if (path_rp == nullptr) {
-		FAC_ERR(FAC_ERR_NULL);
+	if (!path_rp) {
+		FAC_ERR("[err] realpath(): %s\n", strerror(errno));
 		ret = 404;
 		goto out;
 	}
 
-	u64 path_rp_n = strnlen(path_rp, sizeof(file->path));
-	if (path_rp_n == sizeof(file->path)) {
-		FAC_ERR(FAC_ERR_LEN);
-		ret = -1;
-		goto out;
-	}
+	const u64 path_rp_n = strnlen(path_rp, sizeof(file->path));
+	FAC_OUT(path_rp_n == sizeof(file->path), ret, out, "[err] strnlen(): path_rp_n\n");
 	memcpy(file->path, path_rp, path_rp_n+1);
 
 	ret = memcmp(file->path, web_root, web_root_len);
@@ -78,29 +70,23 @@ s32 file_parse(struct fws_file *file, const struct fws_http_req *http_req,
 
 	ret = 0;
 out:
-	free(path_rp);
-	path_rp = nullptr;
+	FAC_FREE(path_rp, free, nullptr);
 	return ret;
 }
 
 static s32 _uri_path_build(struct fws_file *file) {
 	char *p1 = nullptr;
-	s32 ret = 0;
+	s32 ret = -1;
 
-	if (file->uri_path_n == 0) {
-		FAC_ERR("uri_path_n: 0\n");
-		return -1;
-	}
+	FAC_OUT(file->uri_path_n == 0, ret, out, "[err] uri_path_n: 0\n");
 	const char last_chr = *(file->uri_path+(file->uri_path_n-1));
 	if (last_chr == '/') {
-		return 1;
+		ret = 1;
+		goto out;
 	}
 
 	p1 = memrchr(file->uri_path, '/', file->uri_path_n);
-	if (p1 == nullptr) {
-		FAC_ERR(FAC_ERR_RANGE);
-		return -1;
-	}
+	FAC_OUT(!p1, ret, out, "[err] memrchr(): '/'\n");
 
 	p1++;
 	static constexpr char index_str[] = "index";
@@ -108,7 +94,8 @@ static s32 _uri_path_build(struct fws_file *file) {
 	if (ret == 0) {
 		file->uri_path_n -= (sizeof(index_str) - 1);
 		file->uri_path[file->uri_path_n] = '\0';
-		return 301;
+		ret = 301;
+		goto out;
 	}
 
 	static constexpr char index_html_str[] = "index.html";
@@ -116,69 +103,86 @@ static s32 _uri_path_build(struct fws_file *file) {
 	if (ret == 0) {
 		file->uri_path_n -= (sizeof(index_html_str) - 1);
 		file->uri_path[file->uri_path_n] = '\0';
-		return 301;
+		ret = 301;
+		goto out;
 	}
 
 	static constexpr char html_ext_str[] = ".html";
 	constexpr u64 html_ext_str_len = sizeof(html_ext_str) - 1;
 	s32 size = (s32)file->uri_path_n - (s32)html_ext_str_len;
 	if (size <= 0) {
-		return 0;
+		ret = 0;
+		goto out;
 	}
 	p1 = file->uri_path + file->uri_path_n - html_ext_str_len;
 	ret = memcmp(p1, html_ext_str, html_ext_str_len); 
 	if (ret == 0) {
 		file->uri_path_n -= html_ext_str_len;
 		file->uri_path[file->uri_path_n] = '\0';
-		return 301;
+		ret = 301;
+		goto out;
 	}
 
-	return 0;
+	ret = 0;
+out:
+	return ret;
 }
 
 static s32 _path_build(struct fws_file *file, char *path_buf, s32 dir) {
 	s32 ret = -1;
 
 	char *p = memchr(path_buf, '\0', sizeof(file->path));
-	if (p == nullptr) {
-		FAC_ERR(FAC_ERR_RANGE);
-		return -1;
-	}
+	FAC_OUT(!p, ret, out, "[err] memchr(): '0'\n");
 
 	struct stat file_stat = {};
 	if (dir == 1) {
 		ret = stat(path_buf, &file_stat);
-		if (ret != 0) {
-			return 404;
-		} else {
-			static constexpr char index_html_str[] = "index.html";
-			memcpy(p, index_html_str, sizeof(index_html_str));
+		if (ret < 0) {
+			ret = 404;
+			goto out;
+		}
+		static constexpr char index_html_str[] = "index.html";
+		memcpy(p, index_html_str, sizeof(index_html_str));
 
-			ret = stat(path_buf, &file_stat);
-			if (ret == 0) {
-				file->size = file_stat.st_size;
-			} else {
-				return 404;
+		ret = stat(path_buf, &file_stat);
+		if (ret == 0) file->size = file_stat.st_size;
+		if (ret < 0) {
+			if (errno == ENOENT) {
+				ret = 404;
+				goto out;
 			}
+			FAC_ERR("[err] stat(): %s\n", strerror(errno));
+			ret = 404;
+			goto out;
 		}
 
 	} else {
 		ret = stat(path_buf, &file_stat);
-		if (ret != 0) {
+		if (ret == 0) {
+			file->size = file_stat.st_size;
+			ret = 0;
+			goto out;
+		}
+		if (ret < 0) {
 			static constexpr char html_ext_str[] = ".html";
 			memcpy(p, html_ext_str, sizeof(html_ext_str));
 			ret = stat(path_buf, &file_stat);
-			if (ret != 0) {
-				return 404;
+			if (ret == 0) file->size = file_stat.st_size;
+			if (ret < 0) {
+				if (errno == ENOENT) {
+					ret = 404;
+					goto out;
+				}
+				FAC_ERR("[err] stat(): %s\n", strerror(errno));
+				ret = 404;
+				goto out;
 			}
-			file->size = file_stat.st_size;
-
-		} else {
-			file->size = file_stat.st_size;
 		}
 	}
 
-	return 0;
+	ret = 0;
+out:
+	return ret;
 }
 
 static s32 _chr_to_hex(u8 c) {
