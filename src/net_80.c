@@ -12,6 +12,7 @@
 
 #include "types.h"
 #include "fac/types.h"
+#include "fac/out.h"
 
 s32 net_80_443_redir(s32 client_80_fd, const struct fws_conf *conf_p) {
 	static const char res_301_fmt[] = "HTTP/1.1 301 Moved Permanently\r\nLocation: https://%s%s\r\nContent-Length: 0\r\nConnection: close\r\nServer: Facooya-Web-Server\r\n\r\n";
@@ -152,9 +153,15 @@ s32 net_80_443_redir(s32 client_80_fd, const struct fws_conf *conf_p) {
 		p_start = p_end + 2;
 	}
 
-	/* Send 301 response */
-	char host_buf[512] = {0};
-	net_host_build(host_buf, &http_req, conf_p);
+	constexpr s32 host_buf_cap = 512;
+	char host_buf[host_buf_cap] = {};
+	if (conf_p->https_port == 443) {
+		ret = snprintf(host_buf, host_buf_cap, "%s.%s", http_req.subdomain, conf_p->domain);
+	} else {
+		ret = snprintf(host_buf, host_buf_cap, "%s.%s:%hu",
+				http_req.subdomain, conf_p->domain, conf_p->https_port);
+	}
+	FAC_OUT(ret < 0 || ret >= host_buf_cap, ret, out, "[err] snprintf(): %d\n", ret);
 
 	ret = snprintf(nullptr, 0, res_301_fmt, host_buf, http_req.uri);
 	if (ret < 0 || ret+1 > FAC_S32_MAX) {

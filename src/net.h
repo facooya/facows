@@ -13,7 +13,6 @@ struct nft_ctx;
 struct tm;
 
 s32 net_server_init(u16 port);
-void net_host_build(char *host_buf, const struct fws_http_req *http_req, const struct fws_conf *conf);
 s32 net_80_443_redir(s32 client_80_fd, const struct fws_conf *config);
 
 s32 net_443_init(u8 **ssl_ctx_opq, const struct fws_conf *config);

@@ -447,12 +447,12 @@ static s32 _fws_443_run(struct fws_data_ctx *data_ctx_p) {
 	u64 strftime_ret = strftime(time_buf, sizeof(time_buf), "%Y-%m-%d %H:%M:%S", fws_time);
 	FAC_OUT(strftime_ret == 0, ret, out, "strftime(): failed\n");
 
-	constexpr u32 log_buf_cap = 1024;
+	constexpr s32 log_buf_cap = 1024;
 	char log_buf[log_buf_cap] = {};
 	memset(log_buf, 0, sizeof(log_buf));
-	log_acc = snprintf(log_buf, log_buf_cap, "%d%s %s", 2, time_buf, ip_buf);
-	FAC_OUT((u32)log_acc >= log_buf_cap, ret, out,
-			"log_acc >= log_buf_cap: %d >= %u\n", log_acc, log_buf_cap);
+	log_acc = snprintf(log_buf, (u32)log_buf_cap, "%d%s %s", 2, time_buf, ip_buf);
+	FAC_OUT(log_acc < 0 || log_acc >= log_buf_cap, ret, out,
+			"[err] snprintf(): %d\n", log_acc);
 
 	char err_buf[256] = {};
 	u64 err_code = 0;
@@ -616,9 +616,10 @@ static s32 _fws_443_run(struct fws_data_ctx *data_ctx_p) {
 		nft_arr[nft_i].dos_cnt++;
 
 		if (conf_p->use_nft && nft_arr[nft_i].dos_cnt > conf_p->ban_lim) {
-			char nft_buf[INET6_ADDRSTRLEN+1] = {};
-			const s32 nft_n = snprintf(nft_buf, sizeof(nft_buf)-1, "%d%s", 1, ip_buf);
-			FAC_OUT(nft_n >= (s32)sizeof(nft_buf), ret, out, "snprintf(): nft_n failed\n");
+			constexpr s32 nft_buf_cap = INET6_ADDRSTRLEN + 1;
+			char nft_buf[nft_buf_cap] = {};
+			const s32 nft_n = snprintf(nft_buf, nft_buf_cap, "%d%s", 1, ip_buf);
+			FAC_OUT(nft_n < 0 || nft_n >= nft_buf_cap, ret, out, "[err] snprintf(): %d\n", nft_n);
 			nft_buf[nft_n] = '\0';
 			const s64 write_ret = write(data_ctx_p->write_fd, nft_buf, (u64)(nft_n+1));
 			if (write_ret < 0) FAC_ERR("write(): write_ret, %s\n", strerror(errno));

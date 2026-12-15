@@ -192,8 +192,15 @@ s32 net_http_path_redir(struct fws_http_req *http_req, const struct fws_conf *co
 	static const char res_301_fmt[] = "HTTP/1.1 301 Moved permanently\r\n"
 		"Location: https://%s%s\r\nContent-Length: 0\r\nConnection: keep-alive\r\n"
 		"Keep-Alive: timeout=3\r\n\r\n";
-	char host_buf[512];
-	net_host_build(host_buf, http_req, conf);
+	constexpr s32 host_buf_cap = 512;
+	char host_buf[host_buf_cap] = {};
+	if (conf->https_port == 443) {
+		ret = snprintf(host_buf, host_buf_cap, "%s.%s", http_req->subdomain, conf->domain);
+	} else {
+		ret = snprintf(host_buf, host_buf_cap, "%s.%s:%hu",
+				http_req->subdomain, conf->domain, conf->https_port);
+	}
+	FAC_OUT(ret < 0 || ret >= host_buf_cap, ret, out, "[err] snprintf(): %d\n", ret);
 
 	s32 n = snprintf(nullptr, 0, res_301_fmt, host_buf, file->uri_path);
 	if (n < 0) {
