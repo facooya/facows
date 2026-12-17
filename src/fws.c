@@ -355,7 +355,8 @@ s32 fws_parent_run(struct fws_parent_ctx *parent_ctx_p) {
 				}
 
 				if (*p == '1') {
-					net_nft_dos_ban(parent_ctx_p->conf_p, nft_ctx, p+1, parent_ctx_p->conf_p->ban_time);
+					ret = net_nft_dos_ban(parent_ctx_p->conf_p, nft_ctx, p+1, parent_ctx_p->conf_p->ban_time);
+					FAC_OUT(ret < 0, ret, out, "[err] net_nft_dos_ban()\n");
 				} else if (*p == '2') {
 					const s64 write_ret = write(log_fd, p+1, n-1);
 					if (write_ret < 0) {

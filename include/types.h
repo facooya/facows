@@ -124,4 +124,12 @@ struct fws_child_ctx {
 	struct fws_conf *conf_p;
 };
 
+struct fws_code_msg {
+	s32 code;
+	char *msg;
+};
+
+enum fws_code {FWS_CODE_200, FWS_CODE_304};
+enum fws_req_key {FWS_REQ_HOST, FWS_REQ_UA, FWS_REQ_AL, FWS_REQ_ORIGIN, FWS_REQ_ETAG};
+
 #endif

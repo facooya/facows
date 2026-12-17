@@ -15,142 +15,93 @@
 #include "fac/out.h"
 
 s32 net_80_443_redir(s32 client_80_fd, const struct fws_conf *conf_p) {
-	static const char res_301_fmt[] = "HTTP/1.1 301 Moved Permanently\r\nLocation: https://%s%s\r\nContent-Length: 0\r\nConnection: close\r\nServer: Facooya-Web-Server\r\n\r\n";
-	static const char nl_str[] = "\r\n";
-	static const char nl2_str[] = "\r\n\r\n";
-	static const char host_key_str[] = "Host:";
-	static const char www_str[] = "www";
 	char *res_buf = nullptr;
 	s32 ret = -1;
-	const char *ret_p = nullptr;
 
 	/* Receive request header */
 	constexpr u32 recv_buf_cap = 8192;
 	constexpr u32 recv_max = recv_buf_cap - 1;
-	char recv_buf[recv_buf_cap] = {0};
-	u64 recv_acc = 0;
+	char recv_buf[recv_buf_cap] = {};
+	u32 recv_acc = 0;
 	while (true) {
-		s64 recv_size = recv(client_80_fd, recv_buf, sizeof(recv_buf)-1, 0);
+		s64 recv_size = recv(client_80_fd, recv_buf, recv_max, 0);
+		if (recv_size == 0) break;
 		if (recv_size < 0) {
-			if (errno == EAGAIN) {
-				break;
-			}
-			ret = -1;
-			goto out;
-		}
-		if (recv_size == 0) {
-			break;
+			if (errno == EAGAIN) break;
+			FAC_OUT(true, ret, out, "[err] recv(): %s\n", strerror(errno));
 		}
 
-		recv_acc += (u64)recv_size;
+		recv_acc += (u32)recv_size;
+		FAC_OUT(recv_acc > recv_max, ret, out, "[err] (recv_acc > recv_max)\n");
 		recv_buf[recv_acc] = '\0';
 
-		if (recv_acc >= recv_max) {
-			ret = -1;
-			goto out;
-		}
-
-		ret_p = memmem(recv_buf, (u64)recv_acc, nl2_str, sizeof(nl2_str)-1);
-		if (ret_p != nullptr) {
-			break;
-		}
+		static constexpr char nl2_str[] = "\r\n\r\n";
+		const char *nl2 = memmem(recv_buf, recv_acc, nl2_str, sizeof(nl2_str)-1);
+		if (nl2) break;
 	}
 
 	/* Parsing URI */
-	struct fws_http_req http_req = {0};
+	struct fws_http_req http_req = {};
 	http_req.subdomain[0] = '\0';
 	http_req.uri[0] = '\0';
 	const char *p_start = recv_buf;
 	const char *p_end = memchr(p_start, ' ', sizeof(http_req.method));
-	if (p_end == nullptr) {
-		ret = -1;
-		goto out;
-	}
+	FAC_OUT(!p_end, ret, out, "[err] memchr(): ' '\n");
 	s64 n = p_end - p_start;
-	if (n < 0 || (u64)n >= sizeof(http_req.method)) {
-		ret = -1;
-		goto out;
-	}
+	FAC_OUT(n < 0 || (u64)n >= sizeof(http_req.method), ret, out,
+			"[err] (n != [0, %lu])\n", sizeof(http_req.method)-1);
 	p_start += n + 1;
 	p_end = memchr(p_start, ' ', sizeof(http_req.uri));
-	if (p_end == nullptr) {
-		ret = -1;
-		goto out;
-	}
+	FAC_OUT(!p_end, ret, out, "[err] memchr(): ' '\n");
 	n = p_end - p_start;
-	if (n < 0 || (u64)n >= sizeof(http_req.uri)) {
-		ret = -1;
-		goto out;
-	}
+	FAC_OUT(n < 0 || (u64)n >= sizeof(http_req.uri), ret, out,
+			"[err] (n != [0, %lu])\n", sizeof(http_req.uri)-1);
 	memcpy(http_req.uri, p_start, (u64)n);
 	http_req.uri[n] = '\0';
 
+	static constexpr char nl_str[] = "\r\n";
 	p_start = recv_buf;
 	p_end = memmem(p_start, 1024, nl_str, sizeof(nl_str)-1);
-	if (p_end == nullptr) {
-		ret = -1;
-		goto out;
-	}
+	FAC_OUT(!p_end, ret, out, "[err] memmem(): \\r\\n\n");
 	p_start = p_end + 2;
 
 	/* Parsing subdomain */
 	const u64 domain_len = strnlen(conf_p->domain, sizeof(conf_p->domain));
-	if (domain_len == sizeof(conf_p->domain)) {
-		ret = -1;
-		goto out;
-	}
+	FAC_OUT(domain_len == sizeof(conf_p->domain), ret, out, "[err] strnlen(): domain_len\n");
 	while (true) {
 		ret = memcmp(p_start, nl_str, sizeof(nl_str)-1);
-		if (ret == 0) {
-			break;
-		}
+		if (ret == 0) break;
 
+		static constexpr char host_key_str[] = "Host:";
 		ret = strncasecmp(p_start, host_key_str, sizeof(host_key_str)-1);
-		if (ret == 0) {
-			if (http_req.subdomain[0] != '\0') {
-				ret = -1;
-				goto out;
-			}
-
-			p_end = memchr(p_start, ':', 64);
-			if (p_end == nullptr) {
-				ret = -1;
-				goto out;
-			}
-			p_start = p_end + 1;
-			while (*p_start == ' ') {
-				p_start++;
-			}
-
-			ret = memcmp(p_start, conf_p->domain, domain_len);
-			if (ret == 0) {
-				memcpy(http_req.subdomain, www_str, sizeof(www_str));
-			} else {
-				p_end = p_start;
-				for (u64 i=0; i<sizeof(http_req.subdomain); i++) {
-					if (p_end[i] == '.') {
-						p_end += i;
-						break;
-					}
-				}
-
-				n = p_end - p_start;
-				if (n < 0) {
-					ret = -1;
-					goto out;
-				}
-				memcpy(http_req.subdomain, p_start, (u64)n);
-				http_req.subdomain[n] = '\0';
-			}
-			break;
-		}
+		if (ret == 0) break;
 
 		p_end = memmem(p_start, 1024, nl_str, sizeof(nl_str)-1);
-		if (p_end == nullptr) {
-			ret = -1;
-			goto out;
-		}
+		FAC_OUT(!p_end, ret, out, "[err] memmem(): \\r\\n\n");
 		p_start = p_end + 2;
+	}
+
+	p_end = memchr(p_start, ':', 64);
+	FAC_OUT(!p_end, ret, out, "[err] memchr(): ':'\n");
+	p_start = p_end + 1;
+	while (*p_start == ' ') p_start++;
+
+	ret = memcmp(p_start, conf_p->domain, domain_len);
+	if (ret == 0) {
+		static constexpr char www_str[] = "www";
+		memcpy(http_req.subdomain, www_str, sizeof(www_str));
+	} else {
+		p_end = p_start;
+		for (u64 i=0; i<sizeof(http_req.subdomain); i++) {
+			if (p_end[i] == '.') {
+				p_end += i;
+				break;
+			}
+		}
+		n = p_end - p_start;
+		FAC_OUT(n < 0, ret, out, "[err] (n < 0)\n");
+		memcpy(http_req.subdomain, p_start, (u64)n);
+		http_req.subdomain[n] = '\0';
 	}
 
 	constexpr s32 host_buf_cap = 512;
@@ -163,28 +114,22 @@ s32 net_80_443_redir(s32 client_80_fd, const struct fws_conf *conf_p) {
 	}
 	FAC_OUT(ret < 0 || ret >= host_buf_cap, ret, out, "[err] snprintf(): %d\n", ret);
 
+	static constexpr char res_301_fmt[] = "HTTP/1.1 301 Moved Permanently\r\n"
+		"Location: https://%s%s\r\nContent-Length: 0\r\nConnection: close\r\n"
+		"Server: Facooya-Web-Server\r\n\r\n";
 	ret = snprintf(nullptr, 0, res_301_fmt, host_buf, http_req.uri);
-	if (ret < 0 || ret+1 > FAC_S32_MAX) {
-		ret = -1;
-		goto out;
-	}
+	FAC_OUT(ret < 0 || ret+1 > FAC_S32_MAX, ret, out, "[err] snprintf(): (ret != [0, S32_MAX-1])\n");
 	const u32 res_n = (u32)ret + 1;
 
 	res_buf = calloc(res_n, 1);
-	if (res_buf == nullptr) {
-		ret = -1;
-		goto out;
-	}
-	snprintf(res_buf, res_n, res_301_fmt, host_buf, http_req.uri);
+	FAC_OUT(!res_buf, ret, out, "[err] calloc(): res_buf: %s\n", strerror(errno));
+	ret = snprintf(res_buf, res_n, res_301_fmt, host_buf, http_req.uri);
+	FAC_OUT(ret < 0 || ret >= (s32)res_n, ret, out, "[err] snprintf(): (ret != [0, %u]\n", res_n-1);
 	const s64 send_ret = send(client_80_fd, res_buf, strnlen(res_buf, res_n), 0);
-	if (send_ret < 0) {
-		ret = -1;
-		goto out;
-	}
+	FAC_OUT(send_ret < 0, ret, out, "[err] send(): %s\n", strerror(errno));
 
 	ret = 0;
 out:
-	free(res_buf);
-	res_buf = nullptr;
+	FAC_FREE(res_buf, free, nullptr);
 	return ret;
 }
