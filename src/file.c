@@ -13,7 +13,7 @@
 
 #include "types.h"
 #include "fac/types.h"
-#include "fac/err.h"
+#include "fac/log.h"
 #include "fac/out.h"
 
 static s32 _chr_to_hex(u8 c);
@@ -53,7 +53,7 @@ s32 file_parse(struct fws_file *file, const struct fws_http_req *http_req,
 
 	path_rp = realpath(path_buf, nullptr);
 	if (!path_rp) {
-		FAC_ERR("[err] realpath(): %s\n", strerror(errno));
+		FAC_LOG("[err] realpath(): %s\n", strerror(errno));
 		ret = 404;
 		goto out;
 	}
@@ -151,7 +151,7 @@ static s32 _path_build(struct fws_file *file, char *path_buf, s32 dir) {
 				ret = 404;
 				goto out;
 			}
-			FAC_ERR("[err] stat(): %s\n", strerror(errno));
+			FAC_LOG("[err] stat(): %s\n", strerror(errno));
 			ret = 404;
 			goto out;
 		}
@@ -173,7 +173,7 @@ static s32 _path_build(struct fws_file *file, char *path_buf, s32 dir) {
 					ret = 404;
 					goto out;
 				}
-				FAC_ERR("[err] stat(): %s\n", strerror(errno));
+				FAC_LOG("[err] stat(): %s\n", strerror(errno));
 				ret = 404;
 				goto out;
 			}

@@ -16,7 +16,6 @@
 
 #include "types.h"
 #include "fac/types.h"
-#include "fac/err.h"
 #include "fac/out.h"
 
 /* Macros for 'facows.conf'. */

@@ -16,7 +16,7 @@
 
 #include "types.h"
 #include "fac/types.h"
-#include "fac/err.h"
+#include "fac/log.h"
 #include "fac/out.h"
 
 static s32 _line_parse(const char *req_buf, struct fws_http_req *http_req);
@@ -194,7 +194,7 @@ out:
 bool net_http_origin_self_check(const struct fws_http_req *http_req, const struct fws_conf *conf_p) {
 	u64 domain_len = strnlen(conf_p->domain, sizeof(conf_p->domain));
 	if (domain_len == sizeof(conf_p->domain)) {
-		FAC_ERR("[err] strnlen(): domain_len\n");
+		FAC_LOG("[err] strnlen(): domain_len\n");
 		return false;
 	}
 	const char *p_scan = memmem(http_req->origin, sizeof(http_req->origin), conf_p->domain, domain_len);
@@ -409,17 +409,17 @@ static s32 _header_parse(const char *req_buf, struct fws_http_req *http_req,
 					if (*p_etag_start == '"') {
 						p_etag_start++;
 					} else {
-						FAC_ERR("[err] (*p_etag_start != '\"')\n");
+						FAC_LOG("[err] (*p_etag_start != '\"')\n");
 						break;
 					}
 					const char *p_etag_end = memchr(p_etag_start, '"', (u64)(n-1));
 					if (!p_etag_end) {
-						FAC_ERR("[err] memchr(): '\"'\n");
+						FAC_LOG("[err] memchr(): '\"'\n");
 						break;
 					}
 					const s64 etag_len = p_etag_end - p_etag_start;
 					if (etag_len < 0 || (u64)etag_len >= etag_max) {
-						FAC_ERR("[err] (etag_len != [0, %lu])\n", etag_max-1);
+						FAC_LOG("[err] (etag_len != [0, %lu])\n", etag_max-1);
 						break;
 					}
 					memcpy(http_req->etag, p_etag_start, (u64)etag_len);

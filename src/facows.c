@@ -45,39 +45,39 @@ s32 main(s32 argc, char **argv) {
 			test_mode = true;
 		}
 	}
-	FAC_OUT(argc > 2, ret, out, "argc: too many arguments, %d\n", argc);
+	FAC_OUT(argc > 2, ret, out, "[err] argc: %d\n", argc);
 
 	struct sigaction fws_sa = {};
 	fws_sa.sa_handler = _fws_exit;
 	ret = sigaction(SIGINT, &fws_sa, nullptr);
-	FAC_OUT(ret < 0, ret, out, "sigaction(SIGINT): %s\n", strerror(errno));
+	FAC_OUT(ret < 0, ret, out, "[err] sigaction(): SIGINT, %s\n", strerror(errno));
 	ret = sigaction(SIGTERM, &fws_sa, nullptr);
-	FAC_OUT(ret < 0, ret, out, "sigaction(SIGTERM): %s\n", strerror(errno));
+	FAC_OUT(ret < 0, ret, out, "[err] sigaction(): SIGTERM, %s\n", strerror(errno));
 	fws_sa.sa_handler = SIG_IGN;
 	ret = sigaction(SIGPIPE, &fws_sa, nullptr);
-	FAC_OUT(ret < 0, ret, out, "sigaction(SIGPIPE): %s\n", strerror(errno));
+	FAC_OUT(ret < 0, ret, out, "[err] sigaction(): SIGPIPE %s\n", strerror(errno));
 
 	struct fws_conf conf = {};
 	if (test_mode) conf.test_mode = true;
 	ret = file_conf_read(&conf, conf_path_p);
-	FAC_OUT(ret < 0, ret, out, "file_conf_read(): failed\n");
+	FAC_OUT(ret < 0, ret, out, "[err] file_conf_read()\n");
 
 	if (conf.use_nft) {
 		ret = net_nft_init(&conf);
-		FAC_OUT(ret < 0, ret, out, "net_nft_init(): failed\n");
+		FAC_OUT(ret < 0, ret, out, "[err] net_nft_init()\n");
 	}
 
 	ret = pipe2(pipe_fds, O_NONBLOCK|O_CLOEXEC);
-	FAC_OUT(ret < 0, ret, out, "pipe2(): %s\n", strerror(errno));
+	FAC_OUT(ret < 0, ret, out, "[err] pipe2(): %s\n", strerror(errno));
 	pipe_read_fd = pipe_fds[0];
 	pipe_write_fd = pipe_fds[1];
 
 	const s32 pid = fork();
-	FAC_OUT(pid < 0, ret, out, "fork(): %s\n", strerror(errno));
+	FAC_OUT(pid < 0, ret, out, "[err] fork(): %s\n", strerror(errno));
 
 	if (pid == 0) {
 		child_ctx_p = calloc(sizeof(struct fws_child_ctx), sizeof(struct fws_child_ctx));
-		FAC_OUT(!child_ctx_p, ret, out, "calloc(): %s\n", strerror(errno));
+		FAC_OUT(!child_ctx_p, ret, out, "[err] calloc(): %s\n", strerror(errno));
 
 		child_ctx_p->pipe_read_fd = pipe_read_fd;
 		child_ctx_p->pipe_write_fd = pipe_write_fd;
@@ -89,7 +89,7 @@ s32 main(s32 argc, char **argv) {
 
 	} else {
 		parent_ctx_p = calloc(sizeof(struct fws_parent_ctx), sizeof(struct fws_parent_ctx));
-		FAC_OUT(!parent_ctx_p, ret, out, "calloc(): %s\n", strerror(errno));
+		FAC_OUT(!parent_ctx_p, ret, out, "[err] calloc(): %s\n", strerror(errno));
 
 		parent_ctx_p->pipe_read_fd = pipe_read_fd;
 		parent_ctx_p->pipe_write_fd = pipe_write_fd;

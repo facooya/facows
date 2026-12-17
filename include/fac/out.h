@@ -6,12 +6,12 @@
 #ifndef FAC_OUT_H
 #define FAC_OUT_H
 
-#include "fac/err.h"
+#include "fac/log.h"
 
 #define FAC_OUT(cond, ret, jmp, ...) \
 	do { \
 		if (cond) { \
-			__VA_OPT__(FAC_ERR(__VA_ARGS__);) \
+			__VA_OPT__(FAC_LOG(__VA_ARGS__);) \
 			(ret) = -1; \
 			goto jmp; \
 		} \

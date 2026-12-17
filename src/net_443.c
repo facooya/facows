@@ -19,7 +19,6 @@
 
 #include "types.h"
 #include "fac/types.h"
-#include "fac/err.h"
 #include "fac/out.h"
 
 s32 net_443_init(u8 **ssl_ctx_opq, const struct fws_conf *conf) {
