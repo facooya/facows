@@ -6,7 +6,12 @@
 #ifndef FWS_TYPES_H
 #define FWS_TYPES_H
 
+#include <stdio.h>
 #include "fac/types.h"
+
+struct fws_app {
+	FILE *server_log_fp;
+};
 
 struct fws_data_ctx {
 	s64 file_len;

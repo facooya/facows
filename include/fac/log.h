@@ -8,7 +8,7 @@
 
 #include <stdio.h>
 
-#define FAC_LOG(fmt, ...) fprintf(stderr, "%s:%d: %s(): " fmt, \
+#define FAC_LOG(fp, fmt, ...) fprintf((fp), "%s:%d: %s(): " fmt, \
 		__FILE__, __LINE__, __func__ __VA_OPT__(,) __VA_ARGS__)
 
 #endif

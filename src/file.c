@@ -16,16 +16,17 @@
 #include "fac/log.h"
 #include "fac/out.h"
 
-static s32 _chr_to_hex(u8 c);
-static void _raw_path_build(char *path_buf, const char *uri_path,
+static s32 _chr_to_hex(const struct fws_app *app, u8 c);
+static void _raw_path_build(const struct fws_app *app, char *path_buf, const char *uri_path,
 		const char *web_root, u64 web_root_len);
-static s32 _uri_path_build(struct fws_file *file);
-static s32 _path_build(struct fws_file *file, char *path_buf, s32 dir);
+static s32 _uri_path_build(const struct fws_app *app, struct fws_file *file);
+static s32 _path_build(const struct fws_app *app, struct fws_file *file, char *path_buf, s32 dir);
 
-s32 file_parse(struct fws_file *file, const struct fws_http_req *http_req,
+s32 file_parse(const struct fws_app *app, struct fws_file *file, const struct fws_http_req *http_req,
 		const char *web_root, u64 web_root_n) {
 	char *path_rp = nullptr;
 	s32 ret = -1;
+	FILE *server_log_fp = app->server_log_fp;
 
 	memset(file, 0, sizeof(struct fws_file));
 	memcpy(file->uri_path, http_req->path, http_req->path_n);
@@ -33,19 +34,19 @@ s32 file_parse(struct fws_file *file, const struct fws_http_req *http_req,
 	file->uri_path_n = http_req->path_n;
 
 	u64 web_root_len = strnlen(web_root, web_root_n);
-	FAC_OUT(web_root_len == web_root_n, ret, out, "[err] strnlen(): web_root_len\n");
+	FAC_OUT(web_root_len == web_root_n, ret, out, server_log_fp, "[err] strnlen(): web_root_len\n");
 
 	char path_buf[4096] = {};
-	_raw_path_build(path_buf, file->uri_path, web_root, web_root_len);
+	_raw_path_build(app, path_buf, file->uri_path, web_root, web_root_len);
 
-	s32 code = _uri_path_build(file);
-	FAC_OUT(code < 0, ret, out, "[err] _uri_path_build()\n");
+	s32 code = _uri_path_build(app, file);
+	FAC_OUT(code < 0, ret, out, server_log_fp, "[err] _uri_path_build()\n");
 	if (code == 301) {
 		ret = code;
 		goto out;
 	}
 
-	code = _path_build(file, path_buf, code);
+	code = _path_build(app, file, path_buf, code);
 	if (code != 0 && code != 204) {
 		ret = code;
 		goto out;
@@ -53,13 +54,13 @@ s32 file_parse(struct fws_file *file, const struct fws_http_req *http_req,
 
 	path_rp = realpath(path_buf, nullptr);
 	if (!path_rp) {
-		FAC_LOG("[err] realpath(): %s\n", strerror(errno));
+		FAC_LOG(server_log_fp, "[err] realpath(): %s\n", strerror(errno));
 		ret = 404;
 		goto out;
 	}
 
 	const u64 path_rp_n = strnlen(path_rp, sizeof(file->path));
-	FAC_OUT(path_rp_n == sizeof(file->path), ret, out, "[err] strnlen(): path_rp_n\n");
+	FAC_OUT(path_rp_n == sizeof(file->path), ret, out, server_log_fp, "[err] strnlen(): path_rp_n\n");
 	memcpy(file->path, path_rp, path_rp_n+1);
 
 	ret = memcmp(file->path, web_root, web_root_len);
@@ -74,11 +75,12 @@ out:
 	return ret;
 }
 
-static s32 _uri_path_build(struct fws_file *file) {
+static s32 _uri_path_build(const struct fws_app *app, struct fws_file *file) {
 	char *p1 = nullptr;
 	s32 ret = -1;
+	FILE *server_log_fp = app->server_log_fp;
 
-	FAC_OUT(file->uri_path_n == 0, ret, out, "[err] uri_path_n: 0\n");
+	FAC_OUT(file->uri_path_n == 0, ret, out, server_log_fp, "[err] uri_path_n: 0\n");
 	const char last_chr = *(file->uri_path+(file->uri_path_n-1));
 	if (last_chr == '/') {
 		ret = 1;
@@ -86,7 +88,7 @@ static s32 _uri_path_build(struct fws_file *file) {
 	}
 
 	p1 = memrchr(file->uri_path, '/', file->uri_path_n);
-	FAC_OUT(!p1, ret, out, "[err] memrchr(): '/'\n");
+	FAC_OUT(!p1, ret, out, server_log_fp, "[err] memrchr(): '/'\n");
 
 	p1++;
 	static constexpr char index_str[] = "index";
@@ -128,11 +130,12 @@ out:
 	return ret;
 }
 
-static s32 _path_build(struct fws_file *file, char *path_buf, s32 dir) {
+static s32 _path_build(const struct fws_app *app, struct fws_file *file, char *path_buf, s32 dir) {
 	s32 ret = -1;
+	FILE *server_log_fp = app->server_log_fp;
 
 	char *p = memchr(path_buf, '\0', sizeof(file->path));
-	FAC_OUT(!p, ret, out, "[err] memchr(): '0'\n");
+	FAC_OUT(!p, ret, out, server_log_fp, "[err] memchr(): '0'\n");
 
 	struct stat file_stat = {};
 	if (dir == 1) {
@@ -151,7 +154,7 @@ static s32 _path_build(struct fws_file *file, char *path_buf, s32 dir) {
 				ret = 404;
 				goto out;
 			}
-			FAC_LOG("[err] stat(): %s\n", strerror(errno));
+			FAC_LOG(server_log_fp, "[err] stat(): %s\n", strerror(errno));
 			ret = 404;
 			goto out;
 		}
@@ -173,7 +176,7 @@ static s32 _path_build(struct fws_file *file, char *path_buf, s32 dir) {
 					ret = 404;
 					goto out;
 				}
-				FAC_LOG("[err] stat(): %s\n", strerror(errno));
+				FAC_LOG(server_log_fp, "[err] stat(): %s\n", strerror(errno));
 				ret = 404;
 				goto out;
 			}
@@ -185,7 +188,9 @@ out:
 	return ret;
 }
 
-static s32 _chr_to_hex(u8 c) {
+static s32 _chr_to_hex(const struct fws_app *app, u8 c) {
+	FILE *server_log_fp = app->server_log_fp;
+	(void)server_log_fp;
 	/* 0x30 = '0', 0x41 = 'A', 0x61 = 'a' */
 	if (c >= 0x30 && c <= 0x39) {
 		return c - 0x30;
@@ -200,8 +205,10 @@ static s32 _chr_to_hex(u8 c) {
 	return -1;
 }
 
-static void _raw_path_build(char *path_buf, const char *uri_path,
+static void _raw_path_build(const struct fws_app *app, char *path_buf, const char *uri_path,
 		const char *web_root, u64 web_root_len) {
+	FILE *server_log_fp = app->server_log_fp;
+	(void)server_log_fp;
 	char *path_buf_p = path_buf;
 	memcpy(path_buf_p, web_root, web_root_len);
 	path_buf_p += web_root_len;
@@ -231,7 +238,7 @@ static void _raw_path_build(char *path_buf, const char *uri_path,
 				break;
 			}
 
-			const s32 x1_ret = _chr_to_hex((u8)*(p1+1));
+			const s32 x1_ret = _chr_to_hex(app, (u8)*(p1+1));
 			if (x1_ret < 0) {
 				*p2 = *p1;
 				p1++;
@@ -239,7 +246,7 @@ static void _raw_path_build(char *path_buf, const char *uri_path,
 				continue;
 			}
 			const u8 x1 = (u8)x1_ret;
-			const s32 x2_ret = _chr_to_hex((u8)*(p1+2));
+			const s32 x2_ret = _chr_to_hex(app, (u8)*(p1+2));
 			if (x2_ret < 0) {
 				*p2 = *p1;
 				p1++;

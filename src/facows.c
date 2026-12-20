@@ -26,10 +26,16 @@ static void _fws_exit(s32 sig);
 s32 main(s32 argc, char **argv) {
 	struct fws_parent_ctx *parent_ctx_p = nullptr;
 	struct fws_child_ctx *child_ctx_p = nullptr;
+	FILE *server_log_fp = nullptr;
 	s32 pipe_fds[2] = {-1, -1};
 	s32 pipe_read_fd = -1;
 	s32 pipe_write_fd = -1;
 	s32 ret = -1;
+
+	server_log_fp = fopen("/var/log/facows/server.log", "a");
+	FAC_OUT(!server_log_fp, ret, out, stderr, "[err] fopen(): %s\n", strerror(errno));
+	struct fws_app app = {};
+	app.server_log_fp = server_log_fp;
 
 	static constexpr char test_str[] = "test";
 	/* Configuration file path */
@@ -45,51 +51,51 @@ s32 main(s32 argc, char **argv) {
 			test_mode = true;
 		}
 	}
-	FAC_OUT(argc > 2, ret, out, "[err] argc: %d\n", argc);
+	FAC_OUT(argc > 2, ret, out, server_log_fp, "[err] argc: %d\n", argc);
 
 	struct sigaction fws_sa = {};
 	fws_sa.sa_handler = _fws_exit;
 	ret = sigaction(SIGINT, &fws_sa, nullptr);
-	FAC_OUT(ret < 0, ret, out, "[err] sigaction(): SIGINT, %s\n", strerror(errno));
+	FAC_OUT(ret < 0, ret, out, server_log_fp, "[err] sigaction(): SIGINT, %s\n", strerror(errno));
 	ret = sigaction(SIGTERM, &fws_sa, nullptr);
-	FAC_OUT(ret < 0, ret, out, "[err] sigaction(): SIGTERM, %s\n", strerror(errno));
+	FAC_OUT(ret < 0, ret, out, server_log_fp, "[err] sigaction(): SIGTERM, %s\n", strerror(errno));
 	fws_sa.sa_handler = SIG_IGN;
 	ret = sigaction(SIGPIPE, &fws_sa, nullptr);
-	FAC_OUT(ret < 0, ret, out, "[err] sigaction(): SIGPIPE %s\n", strerror(errno));
+	FAC_OUT(ret < 0, ret, out, server_log_fp, "[err] sigaction(): SIGPIPE %s\n", strerror(errno));
 
 	struct fws_conf conf = {};
 	if (test_mode) conf.test_mode = true;
-	ret = file_conf_read(&conf, conf_path_p);
-	FAC_OUT(ret < 0, ret, out, "[err] file_conf_read()\n");
+	ret = file_conf_read(&app, &conf, conf_path_p);
+	FAC_OUT(ret < 0, ret, out, server_log_fp, "[err] file_conf_read()\n");
 
 	if (conf.use_nft) {
-		ret = net_nft_init(&conf);
-		FAC_OUT(ret < 0, ret, out, "[err] net_nft_init()\n");
+		ret = net_nft_init(&app, &conf);
+		FAC_OUT(ret < 0, ret, out, server_log_fp, "[err] net_nft_init()\n");
 	}
 
 	ret = pipe2(pipe_fds, O_NONBLOCK|O_CLOEXEC);
-	FAC_OUT(ret < 0, ret, out, "[err] pipe2(): %s\n", strerror(errno));
+	FAC_OUT(ret < 0, ret, out, server_log_fp, "[err] pipe2(): %s\n", strerror(errno));
 	pipe_read_fd = pipe_fds[0];
 	pipe_write_fd = pipe_fds[1];
 
 	const s32 pid = fork();
-	FAC_OUT(pid < 0, ret, out, "[err] fork(): %s\n", strerror(errno));
+	FAC_OUT(pid < 0, ret, out, server_log_fp, "[err] fork(): %s\n", strerror(errno));
 
 	if (pid == 0) {
 		child_ctx_p = calloc(sizeof(struct fws_child_ctx), sizeof(struct fws_child_ctx));
-		FAC_OUT(!child_ctx_p, ret, out, "[err] calloc(): %s\n", strerror(errno));
+		FAC_OUT(!child_ctx_p, ret, out, server_log_fp, "[err] calloc(): %s\n", strerror(errno));
 
 		child_ctx_p->pipe_read_fd = pipe_read_fd;
 		child_ctx_p->pipe_write_fd = pipe_write_fd;
 		child_ctx_p->sig_flag = &sig_flag;
 		child_ctx_p->conf_p = &conf;
 
-		fws_child_run(child_ctx_p);
+		fws_child_run(&app, child_ctx_p);
 		FAC_FREE(child_ctx_p, free, nullptr);
 
 	} else {
 		parent_ctx_p = calloc(sizeof(struct fws_parent_ctx), sizeof(struct fws_parent_ctx));
-		FAC_OUT(!parent_ctx_p, ret, out, "[err] calloc(): %s\n", strerror(errno));
+		FAC_OUT(!parent_ctx_p, ret, out, server_log_fp, "[err] calloc(): %s\n", strerror(errno));
 
 		parent_ctx_p->pipe_read_fd = pipe_read_fd;
 		parent_ctx_p->pipe_write_fd = pipe_write_fd;
@@ -100,7 +106,7 @@ s32 main(s32 argc, char **argv) {
 		pipe_read_fd = -1;
 		pipe_write_fd = -1;
 
-		ret = fws_parent_run(parent_ctx_p);
+		ret = fws_parent_run(&app, parent_ctx_p);
 		FAC_OUT(ret < 0, ret, out);
 		FAC_FREE(parent_ctx_p, free, nullptr);
 	}
@@ -112,6 +118,7 @@ out:
 	FAC_FREE(parent_ctx_p, free, nullptr);
 	FAC_FREE(pipe_read_fd, close, -1);
 	FAC_FREE(pipe_write_fd, close, -1);
+	FAC_FREE(server_log_fp, fclose, nullptr);
 	return ret;
 }
 

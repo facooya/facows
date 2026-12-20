@@ -9,8 +9,8 @@
 #include "types.h"
 #include "fac/types.h"
 
-s32 file_parse(struct fws_file *file, const struct fws_http_req *http_req,
+s32 file_parse(const struct fws_app *app, struct fws_file *file, const struct fws_http_req *http_req,
 		const char *web_root, u64 web_root_n);
-s32 file_conf_read(struct fws_conf *conf, const char *conf_path);
+s32 file_conf_read(const struct fws_app *app, struct fws_conf *conf, const char *conf_path);
 
 #endif
