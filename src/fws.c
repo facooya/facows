@@ -225,6 +225,7 @@ void fws_child_run(const struct fws_app *app, struct fws_child_ctx *child_ctx_p)
 					break;
 				}
 				memset(nft_arr_p, 0, sizeof(struct fws_nft)*nft_arr_cap);
+				fflush(server_log_fp);
 				continue;
 			}
 
@@ -266,7 +267,7 @@ out:
 
 s32 fws_parent_run(const struct fws_app *app, struct fws_parent_ctx *parent_ctx_p) {
 	struct nft_ctx *nft_ctx = nullptr;
-	s32 log_fd = -1;
+	FILE *web_log_fp = nullptr;
 	s32 ep_fd = -1;
 	s32 ret = -1;
 	FAC_FREE(parent_ctx_p->pipe_write_fd, close, -1);
@@ -275,18 +276,15 @@ s32 fws_parent_run(const struct fws_app *app, struct fws_parent_ctx *parent_ctx_
 	nft_ctx = nft_ctx_new(NFT_CTX_DEFAULT);
 	FAC_OUT(!nft_ctx, ret, out, server_log_fp, "[err] nft_ctx_new(): %s\n", strerror(errno));
 
-	static constexpr u32 web_log_n = sizeof(((struct fws_conf*)nullptr)->web_log);
-	char log_path_buf[256] = {};
-	char *p = log_path_buf;
-	memcpy(p, parent_ctx_p->conf_p->web_log, strnlen(parent_ctx_p->conf_p->web_log, web_log_n));
-	p += strnlen(parent_ctx_p->conf_p->web_log, web_log_n);
-	static constexpr char log_file_str[] = "/facows.log";
-	memcpy(p, log_file_str, sizeof(log_file_str)-1);
-	p += sizeof(log_file_str) - 1;
-	*p = '\0';
+	constexpr u32 web_log_path_buf_cap = 256;
+	char web_log_path_buf[web_log_path_buf_cap] = {};
+	static constexpr char web_log_file_str[] = "/web.log";
+	ret = file_path_merge(parent_ctx_p->conf_p->log_path, web_log_file_str,
+			web_log_path_buf, web_log_path_buf_cap);
+	FAC_OUT(ret < 0, ret, out, server_log_fp, "[err] file_path_merge()\n");
 
-	log_fd = open(log_path_buf, (O_WRONLY|O_APPEND|O_CREAT), 0640);
-	FAC_OUT(log_fd < 0, ret, out, server_log_fp, "[err] open(): %s\n", strerror(errno));
+	web_log_fp = fopen(web_log_path_buf, "a");
+	FAC_OUT(!web_log_fp, ret, out, server_log_fp, "[err] fopen(): %s\n", strerror(errno));
 
 	struct epoll_event ep_ctl = {};
 	struct epoll_event ep_event = {};
@@ -347,7 +345,7 @@ s32 fws_parent_run(const struct fws_app *app, struct fws_parent_ctx *parent_ctx_
 			read_buf[read_acc] = '\0';
 
 			bool has_proc_err = false;
-			p = read_buf;
+			char *p = read_buf;
 			while (read_acc > 0) {
 				u64 n = strnlen(p, (u64)read_acc);
 				if (n == (u64)read_acc) {
@@ -361,9 +359,9 @@ s32 fws_parent_run(const struct fws_app *app, struct fws_parent_ctx *parent_ctx_
 							parent_ctx_p->conf_p->ban_time);
 					FAC_OUT(ret < 0, ret, out, server_log_fp, "[err] net_nft_dos_ban()\n");
 				} else if (*p == '2') {
-					const s64 write_ret = write(log_fd, p+1, n-1);
+					const s64 write_ret = fprintf(web_log_fp, "%s", p+1);
 					if (write_ret < 0) FAC_LOG(server_log_fp, "[err] write(): %s\n", strerror(errno));
-					fdatasync(log_fd);
+					fflush(web_log_fp);
 				} else {
 					FAC_LOG(server_log_fp,
 							"[err] unknown header: %x, n: %lu, read_acc: %ld\n", *p, n, read_acc);
@@ -395,8 +393,8 @@ s32 fws_parent_run(const struct fws_app *app, struct fws_parent_ctx *parent_ctx_
 	ret = 0;
 out:
 	FAC_FREE(nft_ctx, nft_ctx_free, nullptr);
+	FAC_FREE(web_log_fp, fclose, nullptr);
 	FAC_FREE(ep_fd, close, -1);
-	FAC_FREE(log_fd, close, -1);
 	FAC_FREE(parent_ctx_p->pipe_read_fd, close, -1);
 	FAC_FREE(parent_ctx_p->pipe_write_fd, close, -1);
 	return ret;
@@ -443,7 +441,7 @@ static s32 _fws_443_run(const struct fws_app *app, struct fws_data_ctx *data_ctx
 	inet_ntop(AF_INET6, client_ip_buf, ip_buf, INET6_ADDRSTRLEN);
 	FAC_OUT(!client_ip_buf, ret, out, server_log_fp, "[err] inet_ntop(): %s\n", strerror(errno));
 
-	s64 raw_time = {};
+	s64 raw_time = 0;
 	struct tm *fws_time = nullptr;
 	raw_time = time(nullptr);
 	FAC_OUT(raw_time == (s64)-1, ret, out, server_log_fp, "[err] time(): %s\n", strerror(errno));
@@ -453,11 +451,11 @@ static s32 _fws_443_run(const struct fws_app *app, struct fws_data_ctx *data_ctx
 	u64 strftime_ret = strftime(time_buf, sizeof(time_buf), "%Y-%m-%d %H:%M:%S", fws_time);
 	FAC_OUT(strftime_ret == 0, ret, out, server_log_fp, "[err] strftime(): failed\n");
 
-	constexpr s32 log_buf_cap = 1024;
-	char log_buf[log_buf_cap] = {};
-	memset(log_buf, 0, sizeof(log_buf));
-	log_acc = snprintf(log_buf, (u32)log_buf_cap, "%d%s %s", 2, time_buf, ip_buf);
-	FAC_OUT(log_acc < 0 || log_acc >= log_buf_cap, ret, out, server_log_fp,
+	constexpr s32 web_log_buf_cap = 1024;
+	char web_log_buf[web_log_buf_cap] = {};
+	memset(web_log_buf, 0, sizeof(web_log_buf));
+	log_acc = snprintf(web_log_buf, (u32)web_log_buf_cap, "%d%s %s", 2, time_buf, ip_buf);
+	FAC_OUT(log_acc < 0 || log_acc >= web_log_buf_cap, ret, out, server_log_fp,
 			"[err] snprintf(): %d\n", log_acc);
 
 	char err_buf[256] = {};
@@ -688,21 +686,21 @@ write:
 	ret = 0;
 out:
 	if (data_ctx_p->ssl_status == SSL_STATUS_ACCEPT) {
-		if ((u64)log_acc > sizeof(log_buf)-1) {
+		if ((u64)log_acc > sizeof(web_log_buf)-1) {
 			FAC_LOG(server_log_fp, "[err] log fail to record\n");
 		} else {
-			log_acc += snprintf(log_buf+log_acc, sizeof(log_buf)-(u64)log_acc,
+			log_acc += snprintf(web_log_buf+log_acc, sizeof(web_log_buf)-(u64)log_acc,
 					" %02u %u %s %s %s %s %s %s %s\n",
 					log_flag, data_ctx_p->conf_p->https_port,
 					http_req.version, http_req.method, http_req.subdomain,
 					http_req.uri, http_req.lang, http_req.os, http_req.browser);
 		}
 
-		if ((u64)log_acc > sizeof(log_buf)-1) {
+		if ((u64)log_acc > sizeof(web_log_buf)-1) {
 			FAC_LOG(server_log_fp, "[err] log fail to record\n");
 		} else {
-			log_buf[log_acc] = '\0';
-			const s64 write_ret = write(data_ctx_p->write_fd, log_buf, (u64)(log_acc+1));
+			web_log_buf[log_acc] = '\0';
+			const s64 write_ret = write(data_ctx_p->write_fd, web_log_buf, (u64)(log_acc+1));
 			if (write_ret < 0) FAC_LOG(server_log_fp, "[err] write(): %s\n", strerror(errno));
 		}
 	}

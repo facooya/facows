@@ -62,7 +62,7 @@ struct fws_conf {
 	char allow_ports[128];
 	char domain[128];
 	char web_root[128];
-	char web_log[128];
+	char log_path[128];
 	char ssl_cert[128];
 	char ssl_key[128];
 	char mime_default[128];

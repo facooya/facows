@@ -32,11 +32,6 @@ s32 main(s32 argc, char **argv) {
 	s32 pipe_write_fd = -1;
 	s32 ret = -1;
 
-	server_log_fp = fopen("/var/log/facows/server.log", "a");
-	FAC_OUT(!server_log_fp, ret, out, stderr, "[err] fopen(): %s\n", strerror(errno));
-	struct fws_app app = {};
-	app.server_log_fp = server_log_fp;
-
 	static constexpr char test_str[] = "test";
 	/* Configuration file path */
 	static constexpr char conf_path_str[] = "/etc/facows/facows.conf";
@@ -51,22 +46,34 @@ s32 main(s32 argc, char **argv) {
 			test_mode = true;
 		}
 	}
-	FAC_OUT(argc > 2, ret, out, server_log_fp, "[err] argc: %d\n", argc);
+	FAC_OUT(argc > 2, ret, out, stderr, "[err] argc: %d\n", argc);
 
 	struct sigaction fws_sa = {};
 	fws_sa.sa_handler = _fws_exit;
 	ret = sigaction(SIGINT, &fws_sa, nullptr);
-	FAC_OUT(ret < 0, ret, out, server_log_fp, "[err] sigaction(): SIGINT, %s\n", strerror(errno));
+	FAC_OUT(ret < 0, ret, out, stderr, "[err] sigaction(): SIGINT, %s\n", strerror(errno));
 	ret = sigaction(SIGTERM, &fws_sa, nullptr);
-	FAC_OUT(ret < 0, ret, out, server_log_fp, "[err] sigaction(): SIGTERM, %s\n", strerror(errno));
+	FAC_OUT(ret < 0, ret, out, stderr, "[err] sigaction(): SIGTERM, %s\n", strerror(errno));
 	fws_sa.sa_handler = SIG_IGN;
 	ret = sigaction(SIGPIPE, &fws_sa, nullptr);
-	FAC_OUT(ret < 0, ret, out, server_log_fp, "[err] sigaction(): SIGPIPE %s\n", strerror(errno));
+	FAC_OUT(ret < 0, ret, out, stderr, "[err] sigaction(): SIGPIPE %s\n", strerror(errno));
 
+	struct fws_app app = {};
 	struct fws_conf conf = {};
 	if (test_mode) conf.test_mode = true;
 	ret = file_conf_read(&app, &conf, conf_path_p);
-	FAC_OUT(ret < 0, ret, out, server_log_fp, "[err] file_conf_read()\n");
+	FAC_OUT(ret < 0, ret, out, stderr, "[err] file_conf_read()\n");
+
+	static constexpr char server_log_file_str[] = "/server.log";
+	constexpr u32 server_log_path_buf_cap = 256;
+	char server_log_path_buf[server_log_path_buf_cap] = {};
+	ret = file_path_merge(conf.log_path, server_log_file_str,
+			server_log_path_buf, server_log_path_buf_cap);
+	FAC_OUT(ret < 0, ret, out, stderr, "[err] file_path_merge()\n");
+
+	server_log_fp = fopen(server_log_path_buf, "a");
+	FAC_OUT(!server_log_fp, ret, out, stderr, "[err] fopen(): %s\n", strerror(errno));
+	app.server_log_fp = server_log_fp;
 
 	if (conf.use_nft) {
 		ret = net_nft_init(&app, &conf);

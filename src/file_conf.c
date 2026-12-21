@@ -34,7 +34,7 @@ enum {U32_T, U16_T, BOOL_T, CHAR_T, AP_T, MAP_T};
 	X(BAN_TIME, ban_time, U32_T) \
 	X(DOMAIN, domain, CHAR_T) \
 	X(WEB_ROOT, web_root, CHAR_T) \
-	X(WEB_LOG, web_log, CHAR_T) \
+	X(LOG_PATH, log_path, CHAR_T) \
 	X(SSL_CERT, ssl_cert, CHAR_T) \
 	X(SSL_KEY, ssl_key, CHAR_T) \
 	X(KERNEL_TLS, use_ktls, BOOL_T) \
@@ -75,26 +75,27 @@ s32 file_conf_read(const struct fws_app *app, struct fws_conf *conf_p, const cha
 	s32 conf_fd = -1;
 	s32 ret = -1;
 	FILE *server_log_fp = app->server_log_fp;
+	(void)server_log_fp;
 
 	conf_fd = open(path, O_RDONLY);
-	FAC_OUT(conf_fd < 0, ret, out, server_log_fp, "[err] open(): %s\n", strerror(errno));
+	FAC_OUT(conf_fd < 0, ret, out, stderr, "[err] open(): %s\n", strerror(errno));
 
 	struct stat conf_stat = {};
 	ret = fstat(conf_fd, &conf_stat);
-	FAC_OUT(ret < 0, ret, out, server_log_fp, "[err] fstat(): %s\n", strerror(errno));
+	FAC_OUT(ret < 0, ret, out, stderr, "[err] fstat(): %s\n", strerror(errno));
 
 	s64 conf_len = conf_stat.st_size + 1;
-	FAC_OUT(conf_len-1 < 0, ret, out, server_log_fp, "[err] (st_size < 0)\n");
+	FAC_OUT(conf_len-1 < 0, ret, out, stderr, "[err] (st_size < 0)\n");
 	conf_buf = calloc((u64)(conf_len+1), 1);
-	FAC_OUT(!conf_buf, ret, out, server_log_fp, "[err] calloc(): conf_buf, %s\n", strerror(errno));
+	FAC_OUT(!conf_buf, ret, out, stderr, "[err] calloc(): conf_buf, %s\n", strerror(errno));
 
 	s64 read_ret = read(conf_fd, conf_buf, (u64)(conf_len-1));
-	FAC_OUT(read_ret < 0, ret, out, server_log_fp, "[err] read(): %s\n", strerror(errno));
+	FAC_OUT(read_ret < 0, ret, out, stderr, "[err] read(): %s\n", strerror(errno));
 	conf_buf[conf_len-1] = '\n';
 	conf_buf[conf_len] = '\0';
 
 	ret = _conf_parse(app, conf_p, conf_buf, (u64)conf_len);
-	FAC_OUT(ret < 0, ret, out, server_log_fp, "[err] _conf_parse()\n");
+	FAC_OUT(ret < 0, ret, out, stderr, "[err] _conf_parse()\n");
 
 	ret = 0;
 out:
@@ -118,6 +119,7 @@ static s32 _conf_parse(const struct fws_app *app, struct fws_conf *conf_p,
 	};
 	s32 ret = -1;
 	FILE *server_log_fp = app->server_log_fp;
+	(void)server_log_fp;
 
 	const char *p_scan = conf_buf;
 	const char *p_end = nullptr;
@@ -139,7 +141,7 @@ static s32 _conf_parse(const struct fws_app *app, struct fws_conf *conf_p,
 				continue;
 			}
 			s64 conf_key_len = p_end - p_scan;
-			FAC_OUT(conf_key_len < 0, ret, out, server_log_fp, "[err] (conf_key_len < 0)\n");
+			FAC_OUT(conf_key_len < 0, ret, out, stderr, "[err] (conf_key_len < 0)\n");
 
 			s64 key_len = (s64)strnlen(conf_lookup_arr[i].key, conf_key_max);
 			if (key_len == conf_key_max || key_len != conf_key_len) continue;
@@ -154,7 +156,7 @@ static s32 _conf_parse(const struct fws_app *app, struct fws_conf *conf_p,
 			}
 
 			ret = _conf_parse_val_arr[conf_lookup_arr[i].type](app, i, p_scan, conf_p, conf_lookup_arr);
-			FAC_OUT(ret < 0, ret, out, server_log_fp, "[err] conf: %s\n", conf_lookup_arr[i].key);
+			FAC_OUT(ret < 0, ret, out, stderr, "[err] conf: %s\n", conf_lookup_arr[i].key);
 			break;
 		}
 
@@ -171,12 +173,13 @@ static s32 _conf_parse__line_next(const struct fws_app *app, const char **p_scan
 		u64 *total_n, u64 *n, u64 conf_len) {
 	s32 ret = -1;
 	FILE *server_log_fp = app->server_log_fp;
+	(void)server_log_fp;
 
 	*p_end = memchr(*p_scan, '\n', conf_len-*total_n);
-	FAC_OUT(!p_end, ret, out, server_log_fp, "[err] memchr(): '\\n'\n");
+	FAC_OUT(!p_end, ret, out, stderr, "[err] memchr(): '\\n'\n");
 
 	s64 delta = *p_end - *p_scan;
-	FAC_OUT(delta < 0, ret, out, server_log_fp, "[err] (*p_end - *p_scan)\n");
+	FAC_OUT(delta < 0, ret, out, stderr, "[err] (*p_end - *p_scan)\n");
 	*n = (u64)delta;
 
 	*total_n += *n + 1;
@@ -195,17 +198,18 @@ static s32 _type_u32_parse(const struct fws_app *app, u64 conf_idx, const char *
 		struct fws_conf *conf_p, const struct fws_lookup *conf_lookup_arr) {
 	s32 ret = -1;
 	FILE *server_log_fp = app->server_log_fp;
+	(void)server_log_fp;
 
 	char *end_p = nullptr;
 	errno = 0;
 	s64 num = strtol(p_base, &end_p, 10);
-	FAC_OUT(p_base == end_p, ret, out, server_log_fp,
+	FAC_OUT(p_base == end_p, ret, out, stderr,
 			"[err] strtol(): empty, conf: %s\n", conf_lookup_arr[conf_idx].key);
-	FAC_OUT(errno != 0, ret, out, server_log_fp,
+	FAC_OUT(errno != 0, ret, out, stderr,
 			"[err] strtol(): %s, conf: %s\n", strerror(errno), conf_lookup_arr[conf_idx].key);
-	FAC_OUT(*end_p != '\0' && *end_p != ' ' && *end_p != '\n', ret, out, server_log_fp,
+	FAC_OUT(*end_p != '\0' && *end_p != ' ' && *end_p != '\n', ret, out, stderr,
 			"[err] end_p: %d, conf: %s\n", *end_p, conf_lookup_arr[conf_idx].key);
-	FAC_OUT(num < 0 || num > (s64)FAC_U32_MAX, ret, out, server_log_fp, "[err] (num != u32)\n");
+	FAC_OUT(num < 0 || num > (s64)FAC_U32_MAX, ret, out, stderr, "[err] (num != u32)\n");
 	memcpy((u8*)conf_p+conf_lookup_arr[conf_idx].offset, (u32*)&num, sizeof(u32));
 
 	ret = 0;
@@ -217,16 +221,17 @@ static s32 _type_u16_parse(const struct fws_app *app, u64 conf_idx, const char *
 		struct fws_conf *conf_p, const struct fws_lookup *conf_lookup_arr) {
 	s32 ret = -1;
 	FILE *server_log_fp = app->server_log_fp;
+	(void)server_log_fp;
 	char *end_p = nullptr;
 	errno = 0;
 	s64 num = strtol(p_base, &end_p, 10);
-	FAC_OUT(p_base == end_p, ret, out, server_log_fp,
+	FAC_OUT(p_base == end_p, ret, out, stderr,
 			"[err] strtol(): empty, conf: %s\n", conf_lookup_arr[conf_idx].key);
-	FAC_OUT(errno != 0, ret, out, server_log_fp,
+	FAC_OUT(errno != 0, ret, out, stderr,
 			"[err] strtol(): %s, conf: %s\n", strerror(errno), conf_lookup_arr[conf_idx].key);
-	FAC_OUT(*end_p != '\0' && *end_p != ' ' && *end_p != '\n', ret, out, server_log_fp,
+	FAC_OUT(*end_p != '\0' && *end_p != ' ' && *end_p != '\n', ret, out, stderr,
 			"[err] end_p: %d, conf: %s\n", *end_p, conf_lookup_arr[conf_idx].key);
-	FAC_OUT(num < 0 || num > (s64)FAC_S16_MAX, ret, out, server_log_fp, "[err] (num != s16)\n");
+	FAC_OUT(num < 0 || num > (s64)FAC_S16_MAX, ret, out, stderr, "[err] (num != s16)\n");
 	memcpy((u8*)conf_p+conf_lookup_arr[conf_idx].offset, (u16*)&num, sizeof(u16));
 
 	ret = 0;
@@ -238,6 +243,7 @@ static s32 _type_bool_parse(const struct fws_app *app, u64 conf_idx, const char 
 		struct fws_conf *conf_p, const struct fws_lookup *conf_lookup_arr) {
 	s32 ret = -1;
 	FILE *server_log_fp = app->server_log_fp;
+	(void)server_log_fp;
 
 	static const char true_str[] = "true";
 	static const char false_str[] = "false";
@@ -251,17 +257,17 @@ static s32 _type_bool_parse(const struct fws_app *app, u64 conf_idx, const char 
 		if (end_c == ' ' || end_c == '\r' || end_c == '\n' || end_c == '\0') {
 			*member = true;
 		} else {
-			FAC_OUT(true, ret, out, server_log_fp, "[err] end_c: %c\n", end_c);
+			FAC_OUT(true, ret, out, stderr, "[err] end_c: %c\n", end_c);
 		}
 	} else if (false_cmp == 0) {
 		const char end_c = *(p_base + false_str_len);
 		if (end_c == ' ' || end_c == '\r' || end_c == '\n' || end_c == '\0') {
 			*member = false;
 		} else {
-			FAC_OUT(true, ret, out, server_log_fp, "[err] end_c: %c\n", end_c);
+			FAC_OUT(true, ret, out, stderr, "[err] end_c: %c\n", end_c);
 		}
 	} else {
-		FAC_OUT(true, ret, out, server_log_fp, "[err] not boolean type\n");
+		FAC_OUT(true, ret, out, stderr, "[err] not boolean type\n");
 	}
 
 	ret = 0;
@@ -273,16 +279,17 @@ static s32 _type_char_parse(const struct fws_app *app, u64 conf_idx, const char 
 		struct fws_conf *conf_p, const struct fws_lookup *conf_lookup_arr) {
 	s32 ret = -1;
 	FILE *server_log_fp = app->server_log_fp;
+	(void)server_log_fp;
 	const char *p1 = p_base;
-	FAC_OUT(*p1 != '"', ret, out, server_log_fp, "[err] (*p1 != '\"'), *p1: %c\n", *p1);
+	FAC_OUT(*p1 != '"', ret, out, stderr, "[err] (*p1 != '\"'), *p1: %c\n", *p1);
 	p1 += 1;
 
 	const char *p2 = memchr(p1, '"', conf_lookup_arr[conf_idx].size-1);
-	FAC_OUT(!p2, ret, out, server_log_fp,
+	FAC_OUT(!p2, ret, out, stderr,
 			"[err] memchr(): '\"', range: %lu\n", conf_lookup_arr[conf_idx].size-1);
 
 	s64 n = p2 - p1;
-	FAC_OUT(n < 0 || n > (s64)conf_lookup_arr[conf_idx].size-1, ret, out, server_log_fp,
+	FAC_OUT(n < 0 || n > (s64)conf_lookup_arr[conf_idx].size-1, ret, out, stderr,
 			"[err] (n != u64)\n");
 	char *member = (char*)((u8*)conf_p + conf_lookup_arr[conf_idx].offset);
 	memcpy(member, p1, (u64)n);
@@ -297,10 +304,11 @@ static s32 _type_ap_parse(const struct fws_app *app, u64 conf_idx, const char *p
 		struct fws_conf *conf_p, const struct fws_lookup *conf_lookup_arr) {
 	s32 ret = -1;
 	FILE *server_log_fp = app->server_log_fp;
+	(void)server_log_fp;
 	const char *p_end = memchr(p_base, '\n', conf_lookup_arr[conf_idx].size-1);
 	if (!p_end) {
 		p_end = memchr(p_base, '\0', conf_lookup_arr[conf_idx].size-1);
-		FAC_OUT(!p_end, ret, out, server_log_fp,
+		FAC_OUT(!p_end, ret, out, stderr,
 				"[err] memchr(): '\\0', range: %lu\n", conf_lookup_arr[conf_idx].size-1);
 	}
 
@@ -313,15 +321,15 @@ static s32 _type_ap_parse(const struct fws_app *app, u64 conf_idx, const char *p
 			p_scan++;
 			continue;
 		}
-		FAC_OUT(errno != 0, ret, out, server_log_fp, "[err] strtol(): %s\n", strerror(errno));
-		FAC_OUT(port < 0 || port > FAC_U16_MAX, ret, out, server_log_fp, "[err] (port != u16)\n");
+		FAC_OUT(errno != 0, ret, out, stderr, "[err] strtol(): %s\n", strerror(errno));
+		FAC_OUT(port < 0 || port > FAC_U16_MAX, ret, out, stderr, "[err] (port != u16)\n");
 
 		p_scan = end_p;
 		if (*p_scan == ',') p_scan++;
 	}
 
 	s64 n = p_end - p_base;
-	FAC_OUT(n < 0, ret, out, server_log_fp, "[err] (n < 0)\n");
+	FAC_OUT(n < 0, ret, out, stderr, "[err] (n < 0)\n");
 
 	static const char comma_str[] = ", ";
 	constexpr u64 comma_str_len = sizeof(comma_str) - 1;
@@ -339,20 +347,21 @@ static s32 _type_map_norm(const struct fws_app *app, u64 conf_idx, const char *p
 		struct fws_conf *conf_p, const struct fws_lookup *conf_lookup_arr) {
 	s32 ret = -1;
 	FILE *server_log_fp = app->server_log_fp;
+	(void)server_log_fp;
 	const char *p_start = memchr(p_base, '{', conf_lookup_arr[conf_idx].size-1);
-	FAC_OUT(!p_start, ret, out, server_log_fp,
+	FAC_OUT(!p_start, ret, out, stderr,
 			"[err] memchr(): '{', range: %lu\n", conf_lookup_arr[conf_idx].size-1);
 	const s64 map_skip2scan_n = p_base - p_start;
-	FAC_OUT(map_skip2scan_n < 0, ret, out, server_log_fp, "[err] (map_skip2scan_n < 0)\n");
+	FAC_OUT(map_skip2scan_n < 0, ret, out, stderr, "[err] (map_skip2scan_n < 0)\n");
 	p_start += map_skip2scan_n;
 	p_start++; /* skip '{' */
 
 	const s64 map_end_n = (s64)(conf_lookup_arr[conf_idx].size - 1) - map_skip2scan_n;
-	FAC_OUT(map_end_n < 0, ret, out, server_log_fp, "[err] (map_end_n < 0)\n");
+	FAC_OUT(map_end_n < 0, ret, out, stderr, "[err] (map_end_n < 0)\n");
 	const char *p_end = memchr(p_start, '}', (u64)map_end_n);
-	FAC_OUT(!p_end, ret, out, server_log_fp, "[err] memchr(): '}', range: %lu\n", (u64)map_end_n);
+	FAC_OUT(!p_end, ret, out, stderr, "[err] memchr(): '}', range: %lu\n", (u64)map_end_n);
 	s64 map_rem_n = p_end - p_start;
-	FAC_OUT(map_rem_n < 0 || map_rem_n >= (s64)conf_lookup_arr[conf_idx].size, ret, out, server_log_fp,
+	FAC_OUT(map_rem_n < 0 || map_rem_n >= (s64)conf_lookup_arr[conf_idx].size, ret, out, stderr,
 			"[err] (map_rem_n < 0 || map_rem_n >= %s.size)\n", conf_lookup_arr[conf_idx].key);
 	const char *p_scan = p_start;
 	char *member = (char*)((u8*)conf_p + conf_lookup_arr[conf_idx].offset);
@@ -369,16 +378,16 @@ static s32 _type_map_norm(const struct fws_app *app, u64 conf_idx, const char *p
 		p_start = memchr(p_scan, '"', (u64)map_rem_n);
 		if (!p_start) {
 			if (*(p_dst-1) == ']') break;
-			FAC_OUT(true, ret, out, server_log_fp, "[err] memchr(): '\"', range: %lu\n", (u64)map_rem_n);
+			FAC_OUT(true, ret, out, stderr, "[err] memchr(): '\"', range: %lu\n", (u64)map_rem_n);
 		}
 		p_start++; /* skip start '"' */
 		const s64 map_skip2str_n = p_start - p_scan;
-		FAC_OUT(map_skip2str_n < 0, ret, out, server_log_fp, "[err] (map_skip2str_n < 0)\n");
+		FAC_OUT(map_skip2str_n < 0, ret, out, stderr, "[err] (map_skip2str_n < 0)\n");
 		const s32 map_str_len = _tool_get_str_n(app, p_start, (u64)map_rem_n);
-		FAC_OUT(map_str_len < 0, ret, out, server_log_fp, "[err] (map_str_len < 0)\n");
+		FAC_OUT(map_str_len < 0, ret, out, stderr, "[err] (map_str_len < 0)\n");
 		map_rem_n -= map_skip2str_n;
 		map_rem_n -= map_str_len;
-		FAC_OUT(map_rem_n < 0, ret, out, server_log_fp, "[err] (map_rem_n < 0)\n");
+		FAC_OUT(map_rem_n < 0, ret, out, stderr, "[err] (map_rem_n < 0)\n");
 
 		p_scan = p_start;
 		p_scan += map_str_len;
@@ -389,24 +398,24 @@ static s32 _type_map_norm(const struct fws_app *app, u64 conf_idx, const char *p
 
 		/* get map values */
 		const char *p_ext_start = memchr(p_scan, '[', (u64)map_rem_n);
-		FAC_OUT(!p_ext_start, ret, out, server_log_fp, "[err] memchr(): '[', range: %lu\n", (u64)map_rem_n);
+		FAC_OUT(!p_ext_start, ret, out, stderr, "[err] memchr(): '[', range: %lu\n", (u64)map_rem_n);
 		p_ext_start++; /* skip '[' */
 		const s64 map_skip2val_n = p_ext_start - p_scan;
-		FAC_OUT(map_skip2val_n < 0, ret, out, server_log_fp, "[err] (map_skip2val_n < 0)\n");
+		FAC_OUT(map_skip2val_n < 0, ret, out, stderr, "[err] (map_skip2val_n < 0)\n");
 		p_scan += map_skip2val_n;
 		map_rem_n -= map_skip2val_n;
-		FAC_OUT(map_rem_n < 0, ret, out, server_log_fp, "[err] (map_rem_n < 0)\n");
+		FAC_OUT(map_rem_n < 0, ret, out, stderr, "[err] (map_rem_n < 0)\n");
 
 		const char *p_ext_scan = p_ext_start;
 		const char *p_ext_end = memchr(p_ext_scan, ']', (u64)map_rem_n);
-		FAC_OUT(!p_ext_end, ret, out, server_log_fp, "[err] memchr(): ']', range: %lu\n", (u64)map_rem_n);
+		FAC_OUT(!p_ext_end, ret, out, stderr, "[err] memchr(): ']', range: %lu\n", (u64)map_rem_n);
 		s64 ext_rem_n = p_ext_end - p_ext_start;
-		FAC_OUT(ext_rem_n < 0, ret, out, server_log_fp, "[err] (ext_rem_n < 0)\n");
+		FAC_OUT(ext_rem_n < 0, ret, out, stderr, "[err] (ext_rem_n < 0)\n");
 		memcpy(p_dst, "[", sizeof("["));
 		p_dst++;
 		p_scan += ext_rem_n;
 		map_rem_n -= ext_rem_n;
-		FAC_OUT(map_rem_n < 0, ret, out, server_log_fp, "[err] (map_rem_n < 0)\n");
+		FAC_OUT(map_rem_n < 0, ret, out, stderr, "[err] (map_rem_n < 0)\n");
 		bool has_ext_norm = false;
 
 		/* [info]
@@ -417,10 +426,10 @@ static s32 _type_map_norm(const struct fws_app *app, u64 conf_idx, const char *p
 		*/
 		while (ext_rem_n > 0) {
 			p_ext_start = memchr(p_ext_scan, '"', (u64)ext_rem_n);
-			FAC_OUT(!p_ext_start, ret, out, server_log_fp,
+			FAC_OUT(!p_ext_start, ret, out, stderr,
 					"[err] memchr(): '\"', range: %lu\n", (u64)ext_rem_n);
 			s64 ext_skip = p_ext_start - p_ext_scan;
-			FAC_OUT(ext_skip < 0, ret, out, server_log_fp, "[err] (ext_skip < 0)\n");
+			FAC_OUT(ext_skip < 0, ret, out, stderr, "[err] (ext_skip < 0)\n");
 			ext_rem_n -= ext_skip;
 			p_ext_scan = p_ext_start;
 
@@ -428,10 +437,10 @@ static s32 _type_map_norm(const struct fws_app *app, u64 conf_idx, const char *p
 			p_ext_start++;
 			p_ext_scan++;
 			ext_rem_n--;
-			FAC_OUT(ext_rem_n <= 0, ret, out, server_log_fp, "[err] (ext_rem_n <= 0)\n");
+			FAC_OUT(ext_rem_n <= 0, ret, out, stderr, "[err] (ext_rem_n <= 0)\n");
 
 			const s32 ext_len = _tool_get_str_n(app, p_ext_start, (u64)ext_rem_n);
-			FAC_OUT(ext_len < 0, ret, out, server_log_fp, "[err] _tool_get_str_n()\n");
+			FAC_OUT(ext_len < 0, ret, out, stderr, "[err] _tool_get_str_n()\n");
 			memcpy(p_dst, p_ext_start, (u32)ext_len);
 			p_dst += ext_len;
 
@@ -447,13 +456,13 @@ static s32 _type_map_norm(const struct fws_app *app, u64 conf_idx, const char *p
 			p_dst++;
 
 			ext_skip = p_ext_start - p_ext_scan;
-			FAC_OUT(ext_skip < 0, ret, out, server_log_fp, "[err] (ext_skip < 0)\n");
+			FAC_OUT(ext_skip < 0, ret, out, stderr, "[err] (ext_skip < 0)\n");
 			ext_rem_n -= ext_skip;
-			FAC_OUT(ext_rem_n < 0, ret, out, server_log_fp, "[err] (ext_rem_n < 0)\n");
+			FAC_OUT(ext_rem_n < 0, ret, out, stderr, "[err] (ext_rem_n < 0)\n");
 			p_ext_scan = p_ext_start;
 		}
 		*p_dst = '\0';
-		FAC_OUT(!has_ext_norm, ret, out, server_log_fp, "[err] (!has_ext_norm)\n");
+		FAC_OUT(!has_ext_norm, ret, out, stderr, "[err] (!has_ext_norm)\n");
 	}
 
 	ret = 0;
@@ -464,12 +473,13 @@ out:
 static s32 _tool_get_str_n(const struct fws_app *app, const char *p_start, u64 max_n) {
 	s32 ret = -1;
 	FILE *server_log_fp = app->server_log_fp;
+	(void)server_log_fp;
 	const char *p_end = memchr(p_start, '"', max_n);
-	FAC_OUT(!p_end, ret, out, server_log_fp, "[err] memchr(): '\"', range: %lu\n", max_n);
-	FAC_OUT(p_start == p_end, ret, out, server_log_fp, "[err] (p_start == p_end)\n");
+	FAC_OUT(!p_end, ret, out, stderr, "[err] memchr(): '\"', range: %lu\n", max_n);
+	FAC_OUT(p_start == p_end, ret, out, stderr, "[err] (p_start == p_end)\n");
 
 	s64 n = p_end - p_start;
-	FAC_OUT(n < 0 || n > FAC_S32_MAX, ret, out, server_log_fp, "[err] (n < 0 || n != s32)\n");
+	FAC_OUT(n < 0 || n > FAC_S32_MAX, ret, out, stderr, "[err] (n < 0 || n != s32)\n");
 
 	ret = 0;
 out:
