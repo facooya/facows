@@ -421,20 +421,15 @@ out:
 }
 
 static s32 _fws_443_run(const struct fws_app *app, struct fws_data_ctx *data_ctx_p) {
+	enum fws_ssl_status : s32 {FWS_SSL_STATUS_NEW, FWS_SSL_STATUS_INIT, FWS_SSL_STATUS_ACCEPT,
+		FWS_SSL_STATUS_WANT_READ, FWS_SSL_STATUS_WANT_WRITE};
+	enum fws_web_log : u32 {FWS_WEB_LOG_SSL, FWS_WEB_LOG_KTLS, FWS_WEB_LOG_READ, FWS_WEB_LOG_REQ_PARSE,
+		FWS_WEB_LOG_ERR_SSL, FWS_WEB_LOG_ERR_SYSCALL};
 	SSL *ssl = nullptr;
 	s32 ret = -1;
-	FILE *server_log_fp = app->server_log_fp;
-	/* TODO */
-	enum ssl_stat {SSL_STATUS_NEW, SSL_STATUS_INIT, SSL_STATUS_ACCEPT,
-		SSL_STATUS_WANT_READ, SSL_STATUS_WANT_WRITE};
-	constexpr u32 logSSL = 0;
-	constexpr u32 logKTLS = 1;
-	constexpr u32 logRead = 2;
-	constexpr u32 logReqParse = 3;
-	constexpr u32 logErrSSL = 4;
-	constexpr u32 logErrSyscall = 5;
 	s32 log_acc = 0;
 	u32 log_flag = 0;
+	FILE *server_log_fp = app->server_log_fp;
 
 	const u8 *client_ip_buf = data_ctx_p->client_ip_buf;
 	char ip_buf[INET6_ADDRSTRLEN] = {};
@@ -460,14 +455,14 @@ static s32 _fws_443_run(const struct fws_app *app, struct fws_data_ctx *data_ctx
 
 	char err_buf[256] = {};
 	u64 err_code = 0;
-	if (data_ctx_p->ssl_status == SSL_STATUS_NEW) {
+	if (data_ctx_p->ssl_status == FWS_SSL_STATUS_NEW) {
 		SSL_CTX *ssl_ctx_p = (SSL_CTX *) data_ctx_p->ssl_ctx_opq_p;
 		ERR_clear_error();
 		ssl = SSL_new(ssl_ctx_p);
 		if (!ssl) {
 			err_code = ERR_get_error();
 			ERR_error_string_n(err_code, err_buf, sizeof(err_buf));
-			log_flag |= (1 << logSSL);
+			log_flag |= (1 << FWS_WEB_LOG_SSL);
 			FAC_OUT(true, ret, out, server_log_fp, "[err] SSL_new(): %s\n", err_buf);
 		}
 	
@@ -476,7 +471,7 @@ static s32 _fws_443_run(const struct fws_app *app, struct fws_data_ctx *data_ctx
 		if (ret == 0) {
 			err_code = ERR_get_error();
 			ERR_error_string_n(err_code, err_buf, sizeof(err_buf));
-			log_flag |= (1 << logSSL);
+			log_flag |= (1 << FWS_WEB_LOG_SSL);
 			FAC_OUT(true, ret, out, server_log_fp, "[err] SSL_set_fd(): %s\n", err_buf);
 		}
 		data_ctx_p->ssl_opq_p = (u8*)ssl;
@@ -484,7 +479,7 @@ static s32 _fws_443_run(const struct fws_app *app, struct fws_data_ctx *data_ctx
 		ssl = (SSL*)data_ctx_p->ssl_opq_p;
 	}
 
-	if (data_ctx_p->ssl_status != SSL_STATUS_ACCEPT) {
+	if (data_ctx_p->ssl_status != FWS_SSL_STATUS_ACCEPT) {
 		struct epoll_event ctl = {};
 		ERR_clear_error();
 		ret = SSL_accept(ssl);
@@ -493,7 +488,7 @@ static s32 _fws_443_run(const struct fws_app *app, struct fws_data_ctx *data_ctx
 			if (ssl_err_code == SSL_ERROR_WANT_READ) {
 				ctl.events = EPOLLIN;
 				data_ctx_p->event = EPOLLIN;
-				data_ctx_p->ssl_status = SSL_STATUS_WANT_READ;
+				data_ctx_p->ssl_status = FWS_SSL_STATUS_WANT_READ;
 				ctl.data.ptr = data_ctx_p;
 				ret = epoll_ctl(data_ctx_p->epfd, EPOLL_CTL_MOD, data_ctx_p->fd, &ctl);
 				FAC_OUT(ret < 0, ret, out, server_log_fp, "[err] epoll_ctl(): %s\n", strerror(errno));
@@ -502,22 +497,22 @@ static s32 _fws_443_run(const struct fws_app *app, struct fws_data_ctx *data_ctx
 			} else if (ssl_err_code == SSL_ERROR_WANT_WRITE) {
 				ctl.events = EPOLLOUT;
 				data_ctx_p->event = EPOLLOUT;
-				data_ctx_p->ssl_status = SSL_STATUS_WANT_WRITE;
+				data_ctx_p->ssl_status = FWS_SSL_STATUS_WANT_WRITE;
 				ctl.data.ptr = data_ctx_p;
 				ret = epoll_ctl(data_ctx_p->epfd, EPOLL_CTL_MOD, data_ctx_p->fd, &ctl);
 				FAC_OUT(ret < 0, ret, out, server_log_fp, "[err] epoll_ctl(): %s\n", strerror(errno));
 				return ssl_err_code;
 			}
 
-			log_flag |= (1 << logSSL);
-			if (ssl_err_code == SSL_ERROR_SSL) log_flag |= (1 << logErrSSL);
-			if (ssl_err_code == SSL_ERROR_SYSCALL) log_flag |= (1 << logErrSyscall);
-			data_ctx_p->ssl_status = SSL_STATUS_INIT;
+			log_flag |= (1 << FWS_WEB_LOG_SSL);
+			if (ssl_err_code == SSL_ERROR_SSL) log_flag |= (1 << FWS_WEB_LOG_ERR_SSL);
+			if (ssl_err_code == SSL_ERROR_SYSCALL) log_flag |= (1 << FWS_WEB_LOG_ERR_SYSCALL);
+			data_ctx_p->ssl_status = FWS_SSL_STATUS_INIT;
 			FAC_OUT(true, ret, out);
 		}
 		ctl.events = EPOLLIN;
 		data_ctx_p->event = EPOLLIN;
-		data_ctx_p->ssl_status = SSL_STATUS_ACCEPT;
+		data_ctx_p->ssl_status = FWS_SSL_STATUS_ACCEPT;
 		ctl.data.ptr = data_ctx_p;
 		ret = epoll_ctl(data_ctx_p->epfd, EPOLL_CTL_MOD, data_ctx_p->fd, &ctl);
 		FAC_OUT(ret < 0, ret, out, server_log_fp, "[err] epoll_ctl(): %s\n", strerror(errno));
@@ -527,10 +522,10 @@ static s32 _fws_443_run(const struct fws_app *app, struct fws_data_ctx *data_ctx
 	if (conf_p->use_ktls) {
 		BIO *bio = SSL_get_wbio(ssl);
 		bool is_ktls = (bool)(bio && BIO_get_ktls_send(bio) == 1);
-		if (!is_ktls) log_flag |= (1 << logKTLS);
+		if (!is_ktls) log_flag |= (1 << FWS_WEB_LOG_KTLS);
 		bio = SSL_get_rbio(ssl);
 		is_ktls = (bool)(bio && BIO_get_ktls_recv(bio) == 1);
-		if (!is_ktls) log_flag |= (1 << logKTLS);
+		if (!is_ktls) log_flag |= (1 << FWS_WEB_LOG_KTLS);
 	}
 
 	struct fws_http_req http_req = {};
@@ -542,7 +537,7 @@ static s32 _fws_443_run(const struct fws_app *app, struct fws_data_ctx *data_ctx
 		data_ctx_p->want_write = 0;
 		data_ctx_p->file_len = 0;
 		if (ret != -2) {
-			log_flag |= (1 << logRead);
+			log_flag |= (1 << FWS_WEB_LOG_READ);
 			FAC_OUT(true, ret, out, server_log_fp, "[err] net_443_read()\n");
 		} else {
 			ret = -1;
@@ -556,7 +551,7 @@ static s32 _fws_443_run(const struct fws_app *app, struct fws_data_ctx *data_ctx
 
 	ret = net_http_req_parse(app, data_ctx_p->req_buf, &http_req, conf_p->domain, sizeof(conf_p->domain));
 	if (ret < 0) {
-		log_flag |= (1 << logReqParse);
+		log_flag |= (1 << FWS_WEB_LOG_REQ_PARSE);
 		FAC_OUT(true, ret, out, server_log_fp, "[err] net_http_req_parse()\n");
 	}
 
@@ -685,7 +680,7 @@ write:
 
 	ret = 0;
 out:
-	if (data_ctx_p->ssl_status == SSL_STATUS_ACCEPT) {
+	if (data_ctx_p->ssl_status == FWS_SSL_STATUS_ACCEPT) {
 		if ((u64)log_acc > sizeof(web_log_buf)-1) {
 			FAC_LOG(server_log_fp, "[err] log fail to record\n");
 		} else {
@@ -707,7 +702,7 @@ out:
 
 	if (ret <= 0) {
 		epoll_ctl(data_ctx_p->epfd, EPOLL_CTL_DEL, data_ctx_p->fd, nullptr);
-		if (data_ctx_p->ssl_status == SSL_STATUS_ACCEPT) SSL_shutdown(ssl);
+		if (data_ctx_p->ssl_status == FWS_SSL_STATUS_ACCEPT) SSL_shutdown(ssl);
 		FAC_FREE(ssl, SSL_free, nullptr);
 		FAC_FREE(data_ctx_p->fd, close, -1);
 		FAC_FREE(data_ctx_p, free, nullptr);

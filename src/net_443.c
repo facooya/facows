@@ -227,6 +227,7 @@ out:
 
 s32 net_443_res_write(const struct fws_app *app, struct fws_data_ctx *client_ctx,
 		struct fws_http_res *http_res, s64 file_size, const struct fws_http_req *http_req) {
+	enum fws_code {FWS_CODE_200, FWS_CODE_304};
 	s32 ret = -1;
 	FILE *server_log_fp = app->server_log_fp;
 

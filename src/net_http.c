@@ -277,6 +277,7 @@ out:
 
 static s32 _header_parse(const struct fws_app *app, const char *req_buf, struct fws_http_req *http_req,
 		const char *domain, u64 domain_n) {
+	enum fws_req_key {FWS_REQ_HOST, FWS_REQ_UA, FWS_REQ_AL, FWS_REQ_ORIGIN, FWS_REQ_ETAG};
 	s32 ret = -1;
 	FILE *server_log_fp = app->server_log_fp;
 
