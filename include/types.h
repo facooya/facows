@@ -11,6 +11,7 @@
 
 struct fws_app {
 	FILE *server_log_fp;
+	FILE *error_log_fp;
 };
 
 struct fws_data_ctx {

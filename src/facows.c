@@ -27,6 +27,7 @@ s32 main(s32 argc, char **argv) {
 	struct fws_parent_ctx *parent_ctx_p = nullptr;
 	struct fws_child_ctx *child_ctx_p = nullptr;
 	FILE *server_log_fp = nullptr;
+	FILE *error_log_fp = nullptr;
 	s32 pipe_fds[2] = {-1, -1};
 	s32 pipe_read_fd = -1;
 	s32 pipe_write_fd = -1;
@@ -74,6 +75,9 @@ s32 main(s32 argc, char **argv) {
 	server_log_fp = fopen(server_log_path_buf, "a");
 	FAC_OUT(!server_log_fp, ret, out, stderr, "[err] fopen(): %s\n", strerror(errno));
 	app.server_log_fp = server_log_fp;
+	error_log_fp = fopen("/var/log/facows/error.log", "a");
+	FAC_OUT(!error_log_fp, ret, out, server_log_fp, "[err] fopen(): %s\n", strerror(errno));
+	app.error_log_fp = error_log_fp;
 
 	if (conf.use_nft) {
 		ret = net_nft_init(&app, &conf);
@@ -126,6 +130,7 @@ out:
 	FAC_FREE(pipe_read_fd, close, -1);
 	FAC_FREE(pipe_write_fd, close, -1);
 	FAC_FREE(server_log_fp, fclose, nullptr);
+	FAC_FREE(error_log_fp, fclose, nullptr);
 	return ret;
 }
 

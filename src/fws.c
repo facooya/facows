@@ -161,6 +161,9 @@ void fws_child_run(const struct fws_app *app, struct fws_child_ctx *child_ctx_p)
 
 				struct fws_data_ctx *ctl_data_ctx_p = calloc(1, sizeof(struct fws_data_ctx));
 				FAC_OUT(!ctl_data_ctx_p, ret, out, server_log_fp, "[err] calloc(): %s\n", strerror(errno));
+				memcpy(ctl_data_ctx_p->client_ip_buf, client_addr.sin6_addr.s6_addr,
+						sizeof(client_addr.sin6_addr.s6_addr));
+				ctl_data_ctx_p->write_fd = child_ctx_p->pipe_write_fd;
 				ctl_data_ctx_p->conf_p = child_ctx_p->conf_p;
 				ctl_data_ctx_p->fd = client_http_fd;
 				ctl_data_ctx_p->ssl_ctx_opq_p = nullptr;
@@ -404,19 +407,52 @@ static s32 _fws_80_run(const struct fws_app *app, struct fws_data_ctx *data_ctx_
 	s32 ret = -1;
 	FILE *server_log_fp = app->server_log_fp;
 
+	char web_log_buf[1024] = {};
+	s64 raw_time = time(nullptr);
+	FAC_OUT(raw_time == (s64)-1, ret, out, server_log_fp, "[err] time(): %s\n", strerror(errno));
+	struct tm *tm = gmtime(&raw_time);
+	FAC_OUT(!tm, ret, out, server_log_fp, "[err] gmtime(): %s\n", strerror(errno));
+	char time_buf[32] = {};
+	u64 strftime_ret = strftime(time_buf, sizeof(time_buf), "%Y-%m-%d %H:%M:%S", tm);
+	FAC_OUT(strftime_ret == 0, ret, out, server_log_fp, "[err] strftime()\n");
+	const u8 *client_ip_buf = data_ctx_p->client_ip_buf;
+	char ip_buf[INET6_ADDRSTRLEN] = {};
+	inet_ntop(AF_INET6, client_ip_buf, ip_buf, INET6_ADDRSTRLEN);
+	FAC_OUT(!client_ip_buf, ret, out, server_log_fp, "[err] inet_ntop(): %s\n", strerror(errno));
+
 	struct timeval sock_tv = {};
 	sock_tv.tv_sec = 2;
 	sock_tv.tv_usec = 0;
 	ret = setsockopt(data_ctx_p->fd, SOL_SOCKET, SO_RCVTIMEO, (const char*)&sock_tv, sizeof(sock_tv));
 	FAC_OUT(ret < 0, ret, out, server_log_fp, "[err] setsockopt(): %s\n", strerror(errno));
 
-	ret = net_80_443_redir(app, data_ctx_p->fd, data_ctx_p->conf_p);
+	struct fws_http_req http_req = {};
+	ret = net_80_443_redir(app, data_ctx_p->fd, data_ctx_p->conf_p, &http_req);
 	FAC_OUT(ret < 0, ret, out, server_log_fp, "[err] net_80_443_redir()\n");
 
 	ret = 0;
 out:
-	FAC_FREE(data_ctx_p->fd, close, -1);
-	FAC_FREE(data_ctx_p, free, nullptr);
+	if (ret <= 0) {
+		if (http_req.subdomain[0] == '\0') {
+			http_req.subdomain[0] = '-';
+			http_req.subdomain[1] = '\0';
+		}
+		if (http_req.uri[0] == '\0') {
+			http_req.uri[0] = '-';
+			http_req.uri[1] = '\0';
+		}
+		ret = snprintf(web_log_buf, sizeof(web_log_buf), "%d%s %s %u %s %s\n", 2, time_buf, ip_buf,
+				data_ctx_p->conf_p->http_port, http_req.subdomain, http_req.uri);
+		if (ret < 0 || (u64)ret >= sizeof(web_log_buf)) {
+			FAC_LOG(server_log_fp, "[err] log fail to record\n");
+		} else {
+			web_log_buf[ret] = '\0';
+			write(data_ctx_p->write_fd, web_log_buf, (u64)(ret+1));
+		}
+		epoll_ctl(data_ctx_p->epfd, EPOLL_CTL_DEL, data_ctx_p->fd, nullptr);
+		FAC_FREE(data_ctx_p->fd, close, -1);
+		FAC_FREE(data_ctx_p, free, nullptr);
+	}
 	return ret;
 }
 
