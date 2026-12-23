@@ -11,7 +11,9 @@
 
 struct fws_app {
 	FILE *server_log_fp;
+	FILE *access_log_fp;
 	FILE *error_log_fp;
+	FILE *error_dump_log_fp;
 };
 
 struct fws_data_ctx {
@@ -19,6 +21,8 @@ struct fws_data_ctx {
 	u64 acc_read_n;
 	char file_buf[4096];
 	char req_buf[8192];
+	char ip_str[64];
+	char time_str[32];
 	u32 event;
 	s32 want_write;
 	s32 fd;
