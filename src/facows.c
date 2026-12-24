@@ -67,51 +67,25 @@ s32 main(s32 argc, char **argv) {
 	ret = file_conf_read(&app, &conf, conf_path_p);
 	FAC_OUT(ret < 0, ret, out, stderr, "[err] file_conf_read()\n");
 
-	/* TODO: for */
-	/* [log] server.log */
-	static constexpr char server_log_file_str[] = "/server.log";
-	constexpr u32 server_log_path_cap = 256;
-	char server_log_path[server_log_path_cap] = {};
-	ret = file_path_merge(conf.log_path, server_log_file_str,
-			server_log_path, server_log_path_cap);
-	FAC_OUT(ret < 0, ret, out, stderr, "[err] file_path_merge(): server_log_path\n");
-	server_log_fp = fopen(server_log_path, "a");
-	FAC_OUT(!server_log_fp, ret, out, stderr, "[err] fopen(): server_log_fp, %s\n", strerror(errno));
-	app.server_log_fp = server_log_fp;
-
-	/* [log] access.log */
-	static constexpr char access_log_file_str[] = "/access.log";
-	constexpr u32 access_log_path_cap = 256;
-	char access_log_path[access_log_path_cap] = {};
-	ret = file_path_merge(conf.log_path, access_log_file_str,
-			access_log_path, access_log_path_cap);
-	FAC_OUT(ret < 0, ret, out, stderr, "[err] file_path_merge(): access_log_path\n");
-	access_log_fp = fopen(access_log_path, "a");
-	FAC_OUT(!access_log_fp, ret, out, stderr, "[err] fopen(): access_log_fp, %s\n", strerror(errno));
-	app.access_log_fp = access_log_fp;
-
-	/* [log] error.log */
-	static constexpr char error_log_file_str[] = "/error.log";
-	constexpr u32 error_log_path_cap = 256;
-	char error_log_path[error_log_path_cap] = {};
-	ret = file_path_merge(conf.log_path, error_log_file_str,
-			error_log_path, error_log_path_cap);
-	FAC_OUT(ret < 0, ret, out, stderr, "[err] file_path_merge(): error_log_path\n");
-	error_log_fp = fopen(error_log_path, "a");
-	FAC_OUT(!error_log_fp, ret, out, stderr, "[err] fopen(): error_log_fp, %s\n", strerror(errno));
-	app.error_log_fp = error_log_fp;
-
-	/* [log] error_dump.log */
-	static constexpr char error_dump_log_file_str[] = "/error_dump.log";
-	constexpr u32 error_dump_log_path_cap = 256;
-	char error_dump_log_path[error_dump_log_path_cap] = {};
-	ret = file_path_merge(conf.log_path, error_dump_log_file_str,
-			error_dump_log_path, error_dump_log_path_cap);
-	FAC_OUT(ret < 0, ret, out, stderr, "[err] file_path_merge(): error_dump_log_path\n");
-	error_dump_log_fp = fopen(error_dump_log_path, "a");
-	FAC_OUT(!error_dump_log_fp, ret, out, stderr,
-			"[err] fopen(): error_dump_log_fp, %s\n", strerror(errno));
-	app.error_dump_log_fp = error_dump_log_fp;
+	struct {
+		char *name;
+		FILE **fp;
+	} fws_logs[] = {
+		{"/server.log", &app.server_log_fp},
+		{"/access.log", &app.access_log_fp},
+		{"/error.log", &app.error_log_fp},
+		{"/error_dump.log", &app.error_dump_log_fp},
+	};
+	constexpr u32 log_path_cap = 256;
+	char log_path_buf[log_path_cap] = {};
+	for (u32 i=0; i<sizeof(fws_logs)/sizeof(fws_logs[0]); i++) {
+		memset(log_path_buf, '\0', log_path_cap);
+		ret = file_path_merge(conf.log_path, fws_logs[i].name, log_path_buf, log_path_cap);
+		FAC_OUT(ret < 0, ret, out, stderr, "[err] file_path_merge(): %s\n", fws_logs[i].name);
+		*fws_logs[i].fp = fopen(log_path_buf, "a");
+		FAC_OUT(!*fws_logs[i].fp, ret, out, stderr,
+				"[err] fopen(): %s, %s\n", fws_logs[i].name, strerror(errno));
+	}
 
 	if (conf.use_nft) {
 		ret = net_nft_init(&app, &conf);

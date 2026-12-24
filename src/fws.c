@@ -286,23 +286,12 @@ out:
 
 s32 fws_parent_run(const struct fws_app *app, struct fws_parent_ctx *parent_ctx_p) {
 	struct nft_ctx *nft_ctx = nullptr;
-	//FILE *web_log_fp = nullptr;
 	s32 ep_fd = -1;
 	s32 ret = -1;
 	FAC_FREE(parent_ctx_p->pipe_write_fd, close, -1);
 
 	nft_ctx = nft_ctx_new(NFT_CTX_DEFAULT);
 	FAC_OUT(!nft_ctx, ret, out, stderr, "[err] nft_ctx_new(): %s\n", strerror(errno));
-
-	/*constexpr u32 web_log_path_buf_cap = 256;
-	char web_log_path_buf[web_log_path_buf_cap] = {};
-	static constexpr char web_log_file_str[] = "/web.log";
-	ret = file_path_merge(parent_ctx_p->conf_p->log_path, web_log_file_str,
-			web_log_path_buf, web_log_path_buf_cap);
-	FAC_OUT(ret < 0, ret, out, stderr, "[err] file_path_merge()\n");
-
-	web_log_fp = fopen(web_log_path_buf, "a");
-	FAC_OUT(!web_log_fp, ret, out, stderr, "[err] fopen(): %s\n", strerror(errno));*/
 
 	struct epoll_event ep_ctl = {};
 	struct epoll_event ep_event = {};
@@ -377,10 +366,6 @@ s32 fws_parent_run(const struct fws_app *app, struct fws_parent_ctx *parent_ctx_
 					ret = net_nft_dos_ban(app, parent_ctx_p->conf_p, nft_ctx, p+1,
 							parent_ctx_p->conf_p->ban_time);
 					if (ret < 0) FAC_LOG(app->server_log_fp, "[err] net_nft_dos_ban()\n");
-				} else if (*p == '2') {
-					//fprintf(web_log_fp, "%s", p+1);
-					//ret = fflush(web_log_fp);
-					//if (ret < 0) FAC_LOG(stderr, "[err] fflush(): %s\n", strerror(errno));
 				} else {
 					FAC_LOG(app->server_log_fp,
 							"[err] unknown header: %x, n: %lu, read_acc: %ld\n", *p, n, read_acc);
@@ -412,7 +397,6 @@ s32 fws_parent_run(const struct fws_app *app, struct fws_parent_ctx *parent_ctx_
 	ret = 0;
 out:
 	FAC_FREE(nft_ctx, nft_ctx_free, nullptr);
-	//FAC_FREE(web_log_fp, fclose, nullptr);
 	FAC_FREE(ep_fd, close, -1);
 	FAC_FREE(parent_ctx_p->pipe_read_fd, close, -1);
 	FAC_FREE(parent_ctx_p->pipe_write_fd, close, -1);
