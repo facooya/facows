@@ -24,12 +24,14 @@ _Atomic s32 sig_flag = -1;
 static void _fws_exit(s32 sig);
 
 s32 main(s32 argc, char **argv) {
+	struct fws_app app = {
+		.server_log_fp = nullptr,
+		.access_log_fp = nullptr,
+		.error_log_fp = nullptr,
+		.error_dump_log_fp = nullptr,
+	};
 	struct fws_parent_ctx *parent_ctx_p = nullptr;
 	struct fws_child_ctx *child_ctx_p = nullptr;
-	FILE *server_log_fp = nullptr;
-	FILE *access_log_fp = nullptr;
-	FILE *error_log_fp = nullptr;
-	FILE *error_dump_log_fp = nullptr;
 	s32 pipe_fds[2] = {-1, -1};
 	s32 pipe_read_fd = -1;
 	s32 pipe_write_fd = -1;
@@ -61,7 +63,6 @@ s32 main(s32 argc, char **argv) {
 	ret = sigaction(SIGPIPE, &fws_sa, nullptr);
 	FAC_OUT(ret < 0, ret, out, stderr, "[err] sigaction(): SIGPIPE %s\n", strerror(errno));
 
-	struct fws_app app = {};
 	struct fws_conf conf = {};
 	if (test_mode) conf.test_mode = true;
 	ret = file_conf_read(&app, &conf, conf_path_p);
@@ -137,10 +138,10 @@ out:
 	FAC_FREE(parent_ctx_p, free, nullptr);
 	FAC_FREE(pipe_read_fd, close, -1);
 	FAC_FREE(pipe_write_fd, close, -1);
-	FAC_FREE(server_log_fp, fclose, nullptr);
-	FAC_FREE(access_log_fp, fclose, nullptr);
-	FAC_FREE(error_log_fp, fclose, nullptr);
-	FAC_FREE(error_dump_log_fp, fclose, nullptr);
+	FAC_FREE(app.server_log_fp, fclose, nullptr);
+	FAC_FREE(app.access_log_fp, fclose, nullptr);
+	FAC_FREE(app.error_log_fp, fclose, nullptr);
+	FAC_FREE(app.error_dump_log_fp, fclose, nullptr);
 	return ret;
 }
 
