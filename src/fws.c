@@ -29,6 +29,7 @@
 #include "types.h"
 #include "net.h"
 #include "file.h"
+#include "util.h"
 #include "fac/types.h"
 #include "fac/log.h"
 #include "fac/out.h"
@@ -155,14 +156,13 @@ void fws_child_run(const struct fws_app *app, struct fws_child_ctx *child_ctx_p)
 				}
 
 				struct fws_data_ctx *ctl_data_ctx_p = calloc(1, sizeof(struct fws_data_ctx));
-				FAC_OUT(!ctl_data_ctx_p, ret, out, stderr, "[err] calloc(): %s\n", strerror(errno));
+				FAC_OUT(!ctl_data_ctx_p, ret, out, stderr, "[err] calloc(): HTTP, %s\n", strerror(errno));
 
-				/*ret = time_ip_get(app, client_addr.sin6_addr.s6_addr,
-						ctl_data_ctx_p->time, ctl_data_ctx_p->ip);
-				if (ret < 0) FAC_LOG(server_log_fp, "[err] time_ip_get()\n");*/
-
-				memcpy(ctl_data_ctx_p->client_ip_buf, client_addr.sin6_addr.s6_addr,
-						sizeof(client_addr.sin6_addr.s6_addr));
+				ret = fws_util_time_get(app, ctl_data_ctx_p->time_str, sizeof(ctl_data_ctx_p->time_str));
+				if (ret < 0) FAC_LOG(app->server_log_fp, "[err] fws_util_time_get(): HTTP\n");
+				const char *inet_ret = inet_ntop(AF_INET6, client_addr.sin6_addr.s6_addr,
+						ctl_data_ctx_p->ip_str, INET6_ADDRSTRLEN);
+				if (!inet_ret) FAC_LOG(app->server_log_fp, "[err] inet_ntop(): HTTP, %s\n", strerror(errno));
 				ctl_data_ctx_p->write_fd = child_ctx_p->pipe_write_fd;
 				ctl_data_ctx_p->conf_p = child_ctx_p->conf_p;
 				ctl_data_ctx_p->fd = client_http_fd;
@@ -173,7 +173,7 @@ void fws_child_run(const struct fws_app *app, struct fws_child_ctx *child_ctx_p)
 				fws_ctl.data.ptr = ctl_data_ctx_p;
 				ret = epoll_ctl(fws_epfd, EPOLL_CTL_ADD, client_http_fd, &fws_ctl);
 				if (ret < 0) {
-					FAC_LOG(app->server_log_fp, "[err] epoll_ctl(): %s\n", strerror(errno));
+					FAC_LOG(app->server_log_fp, "[err] epoll_ctl(): HTTP, %s\n", strerror(errno));
 					FAC_FREE(client_http_fd, close, -1);
 					FAC_FREE(ctl_data_ctx_p, free, nullptr);
 					continue;
@@ -195,7 +195,13 @@ void fws_child_run(const struct fws_app *app, struct fws_child_ctx *child_ctx_p)
 
 				struct fws_data_ctx *ctl_data_ctx_p = calloc(1, sizeof(struct fws_data_ctx));
 				FAC_OUT(!ctl_data_ctx_p, ret, out, stderr, "[err] calloc(): %s\n", strerror(errno));
-				memcpy(ctl_data_ctx_p->client_ip_buf, client_addr.sin6_addr.s6_addr,
+
+				ret = fws_util_time_get(app, ctl_data_ctx_p->time_str, sizeof(ctl_data_ctx_p->time_str));
+				if (ret < 0) FAC_LOG(app->server_log_fp, "[err] fws_util_time_get(): HTTPS\n");
+				const char *inet_ret = inet_ntop(AF_INET6, client_addr.sin6_addr.s6_addr,
+						ctl_data_ctx_p->ip_str, INET6_ADDRSTRLEN);
+				if (!inet_ret) FAC_LOG(app->server_log_fp, "[err] inet_ntop(): HTTPS, %s\n", strerror(errno));
+				memcpy(ctl_data_ctx_p->ip_buf, client_addr.sin6_addr.s6_addr,
 						sizeof(client_addr.sin6_addr.s6_addr));
 				ctl_data_ctx_p->write_fd = child_ctx_p->pipe_write_fd;
 				ctl_data_ctx_p->nft_arr_p = nft_arr_p;
@@ -415,30 +421,16 @@ out:
 
 static s32 _fws_80_run(const struct fws_app *app, struct fws_data_ctx *data_ctx_p) {
 	s32 ret = -1;
-	FILE *server_log_fp = app->server_log_fp;
-
-	char web_log_buf[1024] = {};
-	s64 raw_time = time(nullptr);
-	FAC_OUT(raw_time == (s64)-1, ret, out, server_log_fp, "[err] time(): %s\n", strerror(errno));
-	struct tm *tm = gmtime(&raw_time);
-	FAC_OUT(!tm, ret, out, server_log_fp, "[err] gmtime(): %s\n", strerror(errno));
-	char time_buf[32] = {};
-	u64 strftime_ret = strftime(time_buf, sizeof(time_buf), "%Y-%m-%d %H:%M:%S", tm);
-	FAC_OUT(strftime_ret == 0, ret, out, server_log_fp, "[err] strftime()\n");
-	const u8 *client_ip_buf = data_ctx_p->client_ip_buf;
-	char ip_buf[INET6_ADDRSTRLEN] = {};
-	inet_ntop(AF_INET6, client_ip_buf, ip_buf, INET6_ADDRSTRLEN);
-	FAC_OUT(!client_ip_buf, ret, out, server_log_fp, "[err] inet_ntop(): %s\n", strerror(errno));
 
 	struct timeval sock_tv = {};
 	sock_tv.tv_sec = 2;
 	sock_tv.tv_usec = 0;
 	ret = setsockopt(data_ctx_p->fd, SOL_SOCKET, SO_RCVTIMEO, (const char*)&sock_tv, sizeof(sock_tv));
-	FAC_OUT(ret < 0, ret, out, server_log_fp, "[err] setsockopt(): %s\n", strerror(errno));
+	FAC_OUT(ret < 0, ret, out, app->error_log_fp, "[err] setsockopt(): %s\n", strerror(errno));
 
 	struct fws_http_req http_req = {};
 	ret = net_80_443_redir(app, data_ctx_p->fd, data_ctx_p->conf_p, &http_req);
-	FAC_OUT(ret < 0, ret, out, server_log_fp, "[err] net_80_443_redir()\n");
+	FAC_OUT(ret < 0, ret, out, app->error_log_fp, "[err] net_80_443_redir()\n");
 
 	ret = 0;
 out:
@@ -451,14 +443,18 @@ out:
 			http_req.uri[0] = '-';
 			http_req.uri[1] = '\0';
 		}
-		ret = snprintf(web_log_buf, sizeof(web_log_buf), "%d%s %s %u %s %s\n", 2, time_buf, ip_buf,
-				data_ctx_p->conf_p->http_port, http_req.subdomain, http_req.uri);
-		if (ret < 0 || (u64)ret >= sizeof(web_log_buf)) {
-			FAC_LOG(server_log_fp, "[err] log fail to record\n");
+
+		char access_log_buf[1024] = {};
+		ret = snprintf(access_log_buf, sizeof(access_log_buf), "[%s] [%s] %u %s %s", data_ctx_p->time_str,
+				data_ctx_p->ip_str, data_ctx_p->conf_p->http_port, http_req.subdomain, http_req.uri);
+		if (ret < 0 || (u64)ret >= sizeof(access_log_buf)) {
+			FAC_LOG(app->error_log_fp,
+					"[err] snprintf(): access_log_buf, (ret != [0, %lu])\n", sizeof(access_log_buf));
 		} else {
-			web_log_buf[ret] = '\0';
-			write(data_ctx_p->write_fd, web_log_buf, (u64)(ret+1));
+			access_log_buf[ret] = '\0';
+			fprintf(app->access_log_fp, "%s\n", access_log_buf);
 		}
+
 		epoll_ctl(data_ctx_p->epfd, EPOLL_CTL_DEL, data_ctx_p->fd, nullptr);
 		FAC_FREE(data_ctx_p->fd, close, -1);
 		FAC_FREE(data_ctx_p, free, nullptr);
@@ -476,26 +472,13 @@ static s32 _fws_443_run(const struct fws_app *app, struct fws_data_ctx *data_ctx
 	s32 log_acc = 0;
 	u32 log_flag = 0;
 	FILE *server_log_fp = app->server_log_fp;
-
-	const u8 *client_ip_buf = data_ctx_p->client_ip_buf;
-	char ip_buf[INET6_ADDRSTRLEN] = {};
-	inet_ntop(AF_INET6, client_ip_buf, ip_buf, INET6_ADDRSTRLEN);
-	FAC_OUT(!client_ip_buf, ret, out, server_log_fp, "[err] inet_ntop(): %s\n", strerror(errno));
-
-	s64 raw_time = 0;
-	struct tm *fws_time = nullptr;
-	raw_time = time(nullptr);
-	FAC_OUT(raw_time == (s64)-1, ret, out, server_log_fp, "[err] time(): %s\n", strerror(errno));
-	fws_time = gmtime(&raw_time);
-	FAC_OUT(!fws_time, ret, out, server_log_fp, "[err] gmtime(): %s\n", strerror(errno));
-	char time_buf[32] = {};
-	u64 strftime_ret = strftime(time_buf, sizeof(time_buf), "%Y-%m-%d %H:%M:%S", fws_time);
-	FAC_OUT(strftime_ret == 0, ret, out, server_log_fp, "[err] strftime(): failed\n");
+	const u8 *ip_buf = data_ctx_p->ip_buf;
 
 	constexpr s32 web_log_buf_cap = 1024;
 	char web_log_buf[web_log_buf_cap] = {};
 	memset(web_log_buf, 0, sizeof(web_log_buf));
-	log_acc = snprintf(web_log_buf, (u32)web_log_buf_cap, "%d%s %s", 2, time_buf, ip_buf);
+	log_acc = snprintf(web_log_buf, (u32)web_log_buf_cap, "%d%s %s", 2,
+			data_ctx_p->time_str, data_ctx_p->ip_str);
 	FAC_OUT(log_acc < 0 || log_acc >= web_log_buf_cap, ret, out, server_log_fp,
 			"[err] snprintf(): %d\n", log_acc);
 
@@ -645,7 +628,7 @@ static s32 _fws_443_run(const struct fws_app *app, struct fws_data_ctx *data_ctx
 	struct fws_nft *nft_arr = data_ctx_p->nft_arr_p;
 	u32 nft_i = 0;
 	for (u32 i=0; i<nft_arr_cap; i++) {
-		s32 ip_cmp = memcmp(nft_arr[i].ip_buf, client_ip_buf, 16);
+		s32 ip_cmp = memcmp(nft_arr[i].ip_buf, ip_buf, 16);
 		if (ip_cmp == 0) {
 			nft_i = i;
 			break;
@@ -655,7 +638,7 @@ static s32 _fws_443_run(const struct fws_app *app, struct fws_data_ctx *data_ctx
 		ip_cmp = memcmp(nft_arr[i].ip_buf, empty_ip_buf, 16);
 		if (ip_cmp == 0) {
 			nft_i = i;
-			memcpy(nft_arr[nft_i].ip_buf, client_ip_buf, 16);
+			memcpy(nft_arr[nft_i].ip_buf, ip_buf, 16);
 			break;
 		}
 		nft_i = i;
@@ -668,7 +651,7 @@ static s32 _fws_443_run(const struct fws_app *app, struct fws_data_ctx *data_ctx
 		if (conf_p->use_nft && nft_arr[nft_i].dos_cnt > conf_p->ban_lim) {
 			constexpr s32 nft_buf_cap = INET6_ADDRSTRLEN + 1;
 			char nft_buf[nft_buf_cap] = {};
-			const s32 nft_n = snprintf(nft_buf, nft_buf_cap, "%d%s", 1, ip_buf);
+			const s32 nft_n = snprintf(nft_buf, nft_buf_cap, "%d%s", 1, data_ctx_p->ip_str);
 			FAC_OUT(nft_n < 0 || nft_n >= nft_buf_cap, ret, out, server_log_fp,
 					"[err] snprintf(): %d\n", nft_n);
 			nft_buf[nft_n] = '\0';
@@ -699,7 +682,7 @@ static s32 _fws_443_run(const struct fws_app *app, struct fws_data_ctx *data_ctx
 
 	} else {
 		struct fws_http_res http_res = {};
-		s32 res_ret = net_http_res_build(app, conf_p, fws_time,  &http_req, &http_res,
+		s32 res_ret = net_http_res_build(app, conf_p,  &http_req, &http_res,
 				file.path, sizeof(file.path));
 		FAC_OUT(res_ret < 0, ret, out, server_log_fp, "[err] net_http_res_build()\n");
 

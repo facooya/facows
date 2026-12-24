@@ -26,7 +26,7 @@ s32 net_443_err_write(const struct fws_app *app, struct fws_data_ctx *client_ctx
 
 s32 net_http_req_parse(const struct fws_app *app, char *req_buf, struct fws_http_req *http_req,
 		const char *domain, u64 domain_n);
-s32 net_http_res_build(const struct fws_app *app, const struct fws_conf *conf_p, const struct tm *fws_time,
+s32 net_http_res_build(const struct fws_app *app, const struct fws_conf *conf_p,
 		const struct fws_http_req *http_req, struct fws_http_res *http_res,
 		const char *path, u64 path_n);
 s32 net_http_path_redir(const struct fws_app *app, struct fws_http_req *http_req, const struct fws_conf *conf,

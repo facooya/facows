@@ -53,14 +53,18 @@ out:
 	return ret;
 }
 
-s32 net_http_res_build(const struct fws_app *app, const struct fws_conf *conf_p, const struct tm *fws_time,
+s32 net_http_res_build(const struct fws_app *app, const struct fws_conf *conf_p,
 		const struct fws_http_req *http_req, struct fws_http_res *http_res, const char *path, u64 path_n) {
 	s32 ret = -1;
 	FILE *server_log_fp = app->server_log_fp;
 
 	memset(http_res, 0, sizeof(struct fws_http_res));
+	s64 raw_time = time(nullptr);
+	FAC_OUT(raw_time == (s64)-1, ret, out, server_log_fp, "[err] time(): %s\n", strerror(errno));
+	struct tm *tm = gmtime(&raw_time);
+	FAC_OUT(!tm, ret, out, server_log_fp, "[err] gmtime(): %s\n", strerror(errno));
 	const u64 time_str_ret = strftime(http_res->date, sizeof(http_res->date),
-			"%a, %d %b %Y %H:%M:%S GMT", fws_time);
+			"%a, %d %b %Y %H:%M:%S GMT", tm);
 	FAC_OUT(time_str_ret == 0, ret, out, server_log_fp, "[err] strftime()\n");
 
 	const s32 etag_ret = _etag_get(app, http_res->etag, http_req->etag, path);

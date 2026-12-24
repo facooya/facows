@@ -31,7 +31,7 @@ struct fws_data_ctx {
 	s32 epfd;
 	_Atomic s32 *sig_flag;
 	char file_path[1024];
-	u8 client_ip_buf[16];
+	u8 ip_buf[16];
 	u8 *ssl_ctx_opq_p;
 	u8 *ssl_opq_p;
 	u8 *ctl_opq_p;
