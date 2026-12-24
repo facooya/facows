@@ -12,6 +12,8 @@ CFLAGS_O2B = -g -fstack-protector-all -fsanitize=address,undefined
 SRCS = \
 src/facows.c \
 src/fws.c \
+\
+src/util.c \
 src/fws_util.c \
 \
 src/net.c \

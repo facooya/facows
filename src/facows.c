@@ -16,6 +16,7 @@
 #include "net.h"
 #include "file.h"
 #include "fws.h"
+#include "util.h"
 #include "fac/types.h"
 #include "fac/out.h"
 
@@ -81,8 +82,9 @@ s32 main(s32 argc, char **argv) {
 	char log_path_buf[log_path_cap] = {};
 	for (u32 i=0; i<sizeof(fws_logs)/sizeof(fws_logs[0]); i++) {
 		memset(log_path_buf, '\0', log_path_cap);
-		ret = file_path_merge(conf.log_path, fws_logs[i].name, log_path_buf, log_path_cap);
-		FAC_OUT(ret < 0, ret, out, stderr, "[err] file_path_merge(): %s\n", fws_logs[i].name);
+		ret = snprintf(log_path_buf, log_path_cap, "%s%s", conf.log_path, fws_logs[i].name);
+		FAC_OUT(ret < 0 || (u32)ret >= log_path_cap, ret, out, stderr,
+				"[err] snprintf(): (ret != [0, %u])\n", log_path_cap-1);
 		*fws_logs[i].fp = fopen(log_path_buf, "a");
 		FAC_OUT(!*fws_logs[i].fp, ret, out, stderr,
 				"[err] fopen(): %s, %s\n", fws_logs[i].name, strerror(errno));

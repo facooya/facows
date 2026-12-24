@@ -75,24 +75,6 @@ out:
 	return ret;
 }
 
-s32 file_path_merge(const char *s1, const char *s2, char *buf, u64 buf_cap) {
-	s32 ret = -1;
-	char *p = buf;
-	u64 s1_len = strlen(s1);
-	u64 s2_len = strlen(s2);
-	u64 max = s1_len + s2_len + 1;
-	FAC_OUT(buf_cap < max, ret, out, stderr, "[err] (buf_cap < max), (%lu < %lu)\n", buf_cap, max);
-	memcpy(p, s1, s1_len);
-	p += s1_len;
-	memcpy(p, s2, s2_len);
-	p += s2_len;
-	*p = '\0';
-
-	ret = 0;
-out:
-	return ret;
-}
-
 static s32 _uri_path_build(const struct fws_app *app, struct fws_file *file) {
 	char *p1 = nullptr;
 	s32 ret = -1;

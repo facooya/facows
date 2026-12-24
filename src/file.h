@@ -13,6 +13,4 @@ s32 file_parse(const struct fws_app *app, struct fws_file *file, const struct fw
 		const char *web_root, u64 web_root_n);
 s32 file_conf_read(const struct fws_app *app, struct fws_conf *conf, const char *conf_path);
 
-s32 file_path_merge(const char *s1, const char *s2, char *buf, u64 buf_cap);
-
 #endif
