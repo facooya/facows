@@ -36,8 +36,8 @@
 
 constexpr u64 nft_arr_cap = 1024;
 
-static s32 _fws_80_run(const struct fws_app *app, struct fws_data_ctx *data_ctx_p);
-static s32 _fws_443_run(const struct fws_app *app, struct fws_data_ctx *data_ctx_p);
+static s32 _fws_80_run(const struct fws_app *app, struct fws_data_ctx *client);
+static s32 _fws_443_run(const struct fws_app *app, struct fws_data_ctx *client);
 
 void fws_child_run(const struct fws_app *app, struct fws_child_ctx *child_ctx_p) {
 	SSL_CTX *ssl_ctx_p = nullptr;
@@ -403,17 +403,17 @@ out:
 	return ret;
 }
 
-static s32 _fws_80_run(const struct fws_app *app, struct fws_data_ctx *data_ctx_p) {
+static s32 _fws_80_run(const struct fws_app *app, struct fws_data_ctx *client) {
 	s32 ret = -1;
 
 	struct timeval sock_tv = {};
 	sock_tv.tv_sec = 2;
 	sock_tv.tv_usec = 0;
-	ret = setsockopt(data_ctx_p->fd, SOL_SOCKET, SO_RCVTIMEO, (const char*)&sock_tv, sizeof(sock_tv));
+	ret = setsockopt(client->fd, SOL_SOCKET, SO_RCVTIMEO, (const char*)&sock_tv, sizeof(sock_tv));
 	FAC_OUT(ret < 0, ret, out, app->error_log_fp, "[err] setsockopt(): %s\n", strerror(errno));
 
 	struct fws_http_req http_req = {};
-	ret = net_80_443_redir(app, data_ctx_p->fd, data_ctx_p->conf_p, &http_req);
+	ret = net_80_443_redir(app, client->fd, client->conf_p, &http_req);
 	FAC_OUT(ret < 0, ret, out, app->error_log_fp, "[err] net_80_443_redir()\n");
 
 	ret = 0;
@@ -429,24 +429,26 @@ out:
 		}
 
 		char access_log_buf[1024] = {};
-		ret = snprintf(access_log_buf, sizeof(access_log_buf), "[%s] [%s] %u %s %s", data_ctx_p->time_str,
-				data_ctx_p->ip_str, data_ctx_p->conf_p->http_port, http_req.subdomain, http_req.uri);
-		if (ret < 0 || (u64)ret >= sizeof(access_log_buf)) {
-			FAC_LOG(app->error_log_fp,
-					"[err] snprintf(): access_log_buf, (ret != [0, %lu])\n", sizeof(access_log_buf));
+		const s32 log_buf_n = snprintf(access_log_buf, sizeof(access_log_buf),
+				"[%s] [%s] %u %s %s", client->time_str,
+				client->ip_str, client->conf_p->http_port, http_req.subdomain, http_req.uri);
+		if (log_buf_n < 0 || (u64)log_buf_n >= sizeof(access_log_buf)) {
+			FAC_LOG(app->error_log_fp, "[%s] [%s] [err] snprintf(): access_log_buf, (log_buf_n != [0, %lu])\n",
+					client->time_str, client->ip_str, sizeof(access_log_buf));
 		} else {
-			access_log_buf[ret] = '\0';
+			access_log_buf[log_buf_n] = '\0';
 			fprintf(app->access_log_fp, "%s\n", access_log_buf);
 		}
 
-		epoll_ctl(data_ctx_p->epfd, EPOLL_CTL_DEL, data_ctx_p->fd, nullptr);
-		FAC_FREE(data_ctx_p->fd, close, -1);
-		FAC_FREE(data_ctx_p, free, nullptr);
+		epoll_ctl(client->epfd, EPOLL_CTL_DEL, client->fd, nullptr);
+		FAC_FREE(client->fd, close, -1);
+		if (ret < 0) FAC_LOG(app->error_log_fp, "[err] [%s] [%s]\n", client->time_str, client->ip_str);
+		FAC_FREE(client, free, nullptr);
 	}
 	return ret;
 }
 
-static s32 _fws_443_run(const struct fws_app *app, struct fws_data_ctx *data_ctx_p) {
+static s32 _fws_443_run(const struct fws_app *app, struct fws_data_ctx *client) {
 	enum fws_ssl_status : s32 {FWS_SSL_STATUS_NEW, FWS_SSL_STATUS_INIT, FWS_SSL_STATUS_ACCEPT,
 		FWS_SSL_STATUS_WANT_READ, FWS_SSL_STATUS_WANT_WRITE};
 	enum fws_web_log : u32 {FWS_WEB_LOG_SSL, FWS_WEB_LOG_KTLS, FWS_WEB_LOG_READ, FWS_WEB_LOG_REQ_PARSE,
@@ -455,44 +457,43 @@ static s32 _fws_443_run(const struct fws_app *app, struct fws_data_ctx *data_ctx
 	s32 ret = -1;
 	s32 log_acc = 0;
 	u32 log_flag = 0;
-	FILE *server_log_fp = app->server_log_fp;
-	const u8 *ip_buf = data_ctx_p->ip_buf;
+	const u8 *ip_buf = client->ip_buf;
 
 	constexpr s32 web_log_buf_cap = 1024;
 	char web_log_buf[web_log_buf_cap] = {};
 	memset(web_log_buf, 0, sizeof(web_log_buf));
 	log_acc = snprintf(web_log_buf, (u32)web_log_buf_cap, "%d%s %s", 2,
-			data_ctx_p->time_str, data_ctx_p->ip_str);
-	FAC_OUT(log_acc < 0 || log_acc >= web_log_buf_cap, ret, out, server_log_fp,
+			client->time_str, client->ip_str);
+	FAC_OUT(log_acc < 0 || log_acc >= web_log_buf_cap, ret, out, app->error_log_fp,
 			"[err] snprintf(): %d\n", log_acc);
 
 	char err_buf[256] = {};
 	u64 err_code = 0;
-	if (data_ctx_p->ssl_status == FWS_SSL_STATUS_NEW) {
-		SSL_CTX *ssl_ctx_p = (SSL_CTX *) data_ctx_p->ssl_ctx_opq_p;
+	if (client->ssl_status == FWS_SSL_STATUS_NEW) {
+		SSL_CTX *ssl_ctx_p = (SSL_CTX *) client->ssl_ctx_opq_p;
 		ERR_clear_error();
 		ssl = SSL_new(ssl_ctx_p);
 		if (!ssl) {
 			err_code = ERR_get_error();
 			ERR_error_string_n(err_code, err_buf, sizeof(err_buf));
 			log_flag |= (1 << FWS_WEB_LOG_SSL);
-			FAC_OUT(true, ret, out, server_log_fp, "[err] SSL_new(): %s\n", err_buf);
+			FAC_OUT(true, ret, out, app->error_log_fp, "[err] SSL_new(): %s\n", err_buf);
 		}
 	
 		ERR_clear_error();
-		ret = SSL_set_fd(ssl, data_ctx_p->fd);
+		ret = SSL_set_fd(ssl, client->fd);
 		if (ret == 0) {
 			err_code = ERR_get_error();
 			ERR_error_string_n(err_code, err_buf, sizeof(err_buf));
 			log_flag |= (1 << FWS_WEB_LOG_SSL);
-			FAC_OUT(true, ret, out, server_log_fp, "[err] SSL_set_fd(): %s\n", err_buf);
+			FAC_OUT(true, ret, out, app->error_log_fp, "[err] SSL_set_fd(): %s\n", err_buf);
 		}
-		data_ctx_p->ssl_opq_p = (u8*)ssl;
+		client->ssl_opq_p = (u8*)ssl;
 	} else {
-		ssl = (SSL*)data_ctx_p->ssl_opq_p;
+		ssl = (SSL*)client->ssl_opq_p;
 	}
 
-	if (data_ctx_p->ssl_status != FWS_SSL_STATUS_ACCEPT) {
+	if (client->ssl_status != FWS_SSL_STATUS_ACCEPT) {
 		struct epoll_event ctl = {};
 		ERR_clear_error();
 		ret = SSL_accept(ssl);
@@ -500,38 +501,38 @@ static s32 _fws_443_run(const struct fws_app *app, struct fws_data_ctx *data_ctx
 			s32 ssl_err_code = SSL_get_error(ssl, ret);
 			if (ssl_err_code == SSL_ERROR_WANT_READ) {
 				ctl.events = EPOLLIN;
-				data_ctx_p->event = EPOLLIN;
-				data_ctx_p->ssl_status = FWS_SSL_STATUS_WANT_READ;
-				ctl.data.ptr = data_ctx_p;
-				ret = epoll_ctl(data_ctx_p->epfd, EPOLL_CTL_MOD, data_ctx_p->fd, &ctl);
-				FAC_OUT(ret < 0, ret, out, server_log_fp, "[err] epoll_ctl(): %s\n", strerror(errno));
+				client->event = EPOLLIN;
+				client->ssl_status = FWS_SSL_STATUS_WANT_READ;
+				ctl.data.ptr = client;
+				ret = epoll_ctl(client->epfd, EPOLL_CTL_MOD, client->fd, &ctl);
+				FAC_OUT(ret < 0, ret, out, app->error_log_fp, "[err] epoll_ctl(): %s\n", strerror(errno));
 				return ssl_err_code;
 
 			} else if (ssl_err_code == SSL_ERROR_WANT_WRITE) {
 				ctl.events = EPOLLOUT;
-				data_ctx_p->event = EPOLLOUT;
-				data_ctx_p->ssl_status = FWS_SSL_STATUS_WANT_WRITE;
-				ctl.data.ptr = data_ctx_p;
-				ret = epoll_ctl(data_ctx_p->epfd, EPOLL_CTL_MOD, data_ctx_p->fd, &ctl);
-				FAC_OUT(ret < 0, ret, out, server_log_fp, "[err] epoll_ctl(): %s\n", strerror(errno));
+				client->event = EPOLLOUT;
+				client->ssl_status = FWS_SSL_STATUS_WANT_WRITE;
+				ctl.data.ptr = client;
+				ret = epoll_ctl(client->epfd, EPOLL_CTL_MOD, client->fd, &ctl);
+				FAC_OUT(ret < 0, ret, out, app->error_log_fp, "[err] epoll_ctl(): %s\n", strerror(errno));
 				return ssl_err_code;
 			}
 
 			log_flag |= (1 << FWS_WEB_LOG_SSL);
 			if (ssl_err_code == SSL_ERROR_SSL) log_flag |= (1 << FWS_WEB_LOG_ERR_SSL);
 			if (ssl_err_code == SSL_ERROR_SYSCALL) log_flag |= (1 << FWS_WEB_LOG_ERR_SYSCALL);
-			data_ctx_p->ssl_status = FWS_SSL_STATUS_INIT;
+			client->ssl_status = FWS_SSL_STATUS_INIT;
 			FAC_OUT(true, ret, out);
 		}
 		ctl.events = EPOLLIN;
-		data_ctx_p->event = EPOLLIN;
-		data_ctx_p->ssl_status = FWS_SSL_STATUS_ACCEPT;
-		ctl.data.ptr = data_ctx_p;
-		ret = epoll_ctl(data_ctx_p->epfd, EPOLL_CTL_MOD, data_ctx_p->fd, &ctl);
-		FAC_OUT(ret < 0, ret, out, server_log_fp, "[err] epoll_ctl(): %s\n", strerror(errno));
+		client->event = EPOLLIN;
+		client->ssl_status = FWS_SSL_STATUS_ACCEPT;
+		ctl.data.ptr = client;
+		ret = epoll_ctl(client->epfd, EPOLL_CTL_MOD, client->fd, &ctl);
+		FAC_OUT(ret < 0, ret, out, app->error_log_fp, "[err] epoll_ctl(): %s\n", strerror(errno));
 	}
 
-	const struct fws_conf *conf_p = data_ctx_p->conf_p;
+	const struct fws_conf *conf_p = client->conf_p;
 	if (conf_p->use_ktls) {
 		BIO *bio = SSL_get_wbio(ssl);
 		bool is_ktls = (bool)(bio && BIO_get_ktls_send(bio) == 1);
@@ -543,15 +544,15 @@ static s32 _fws_443_run(const struct fws_app *app, struct fws_data_ctx *data_ctx
 
 	struct fws_http_req http_req = {};
 	/* TODO: delete write */
-	if (data_ctx_p->want_write == 1) goto write;
+	if (client->want_write == 1) goto write;
 
-	ret = net_443_read(app, data_ctx_p);
+	ret = net_443_read(app, client);
 	if (ret < 0) {
-		data_ctx_p->want_write = 0;
-		data_ctx_p->file_len = 0;
+		client->want_write = 0;
+		client->file_len = 0;
 		if (ret != -2) {
 			log_flag |= (1 << FWS_WEB_LOG_READ);
-			FAC_OUT(true, ret, out, server_log_fp, "[err] net_443_read()\n");
+			FAC_OUT(true, ret, out, app->error_log_fp, "[err] net_443_read()\n");
 		} else {
 			ret = -1;
 			goto out;
@@ -562,17 +563,17 @@ static s32 _fws_443_run(const struct fws_app *app, struct fws_data_ctx *data_ctx
 		goto out;
 	}
 
-	ret = net_http_req_parse(app, data_ctx_p->req_buf, &http_req, conf_p->domain, sizeof(conf_p->domain));
+	ret = net_http_req_parse(app, client->req_buf, &http_req, conf_p->domain, sizeof(conf_p->domain));
 	if (ret < 0) {
 		log_flag |= (1 << FWS_WEB_LOG_REQ_PARSE);
-		FAC_OUT(true, ret, out, server_log_fp, "[err] net_http_req_parse()\n");
+		FAC_OUT(true, ret, out, app->error_log_fp, "[err] net_http_req_parse()\n");
 	}
 
 	/* webroot = webroot + subdomain */
 	char web_root_buf[256] = {};
 	char *web_root_buf_p = web_root_buf;
 	const u64 conf_web_root_len = strnlen(conf_p->web_root, sizeof(conf_p->web_root));
-	FAC_OUT(conf_web_root_len == sizeof(conf_p->web_root), ret, out, server_log_fp,
+	FAC_OUT(conf_web_root_len == sizeof(conf_p->web_root), ret, out, app->error_log_fp,
 			"[err] strnlen(): conf_web_root_len\n");
 
 	memcpy(web_root_buf_p, conf_p->web_root, conf_web_root_len);
@@ -582,7 +583,7 @@ static s32 _fws_443_run(const struct fws_app *app, struct fws_data_ctx *data_ctx
 		*web_root_buf_p = '/';
 		web_root_buf_p++;
 		const u64 req_subdomain_len = strnlen(http_req.subdomain, sizeof(http_req.subdomain));
-		FAC_OUT(req_subdomain_len == sizeof(http_req.subdomain), ret, out, server_log_fp,
+		FAC_OUT(req_subdomain_len == sizeof(http_req.subdomain), ret, out, app->error_log_fp,
 				"[err] strnlen(): req_subdomain_len\n");
 		memcpy(web_root_buf_p, http_req.subdomain, req_subdomain_len);
 		web_root_buf_p += req_subdomain_len;
@@ -592,24 +593,24 @@ static s32 _fws_443_run(const struct fws_app *app, struct fws_data_ctx *data_ctx
 	struct fws_file file = {};
 	s32 status_code = file_parse(app, &file, &http_req, web_root_buf, sizeof(web_root_buf));
 	if (status_code == 301) {
-		ret = net_http_path_redir(app, &http_req, conf_p, &file, data_ctx_p);
-		FAC_OUT(ret < 0, ret, out, server_log_fp, "[err] net_http_path_redir()\n");
+		ret = net_http_path_redir(app, &http_req, conf_p, &file, client);
+		FAC_OUT(ret < 0, ret, out, app->error_log_fp, "[err] net_http_path_redir()\n");
 		ret = 0;
 		goto out;
 	}
-	FAC_OUT(status_code < 0, ret, out, server_log_fp, "[err] file_parse()\n");
+	FAC_OUT(status_code < 0, ret, out, app->error_log_fp, "[err] file_parse()\n");
 
 	bool is_html = false;
 	u64 path_n = strnlen(file.path, sizeof(file.path));
-	FAC_OUT(path_n == sizeof(file.path), ret, out, server_log_fp, "[err] strnlen(): path_n\n");
+	FAC_OUT(path_n == sizeof(file.path), ret, out, app->error_log_fp, "[err] strnlen(): path_n\n");
 	static constexpr char html_ext_str[] = ".html";
 	char *path_p = file.path + path_n - (sizeof(html_ext_str) - 1);
 	ret = memcmp(path_p, html_ext_str, sizeof(html_ext_str));
 	if (ret == 0) is_html = true;
-	memcpy(data_ctx_p->file_path, file.path, path_n+1);
+	memcpy(client->file_path, file.path, path_n+1);
 
 	/* get nft_i */
-	struct fws_nft *nft_arr = data_ctx_p->nft_arr_p;
+	struct fws_nft *nft_arr = client->nft_arr_p;
 	u32 nft_i = 0;
 	for (u32 i=0; i<nft_arr_cap; i++) {
 		s32 ip_cmp = memcmp(nft_arr[i].ip_buf, ip_buf, 16);
@@ -635,17 +636,18 @@ static s32 _fws_443_run(const struct fws_app *app, struct fws_data_ctx *data_ctx
 		if (conf_p->use_nft && nft_arr[nft_i].dos_cnt > conf_p->ban_lim) {
 			constexpr s32 nft_buf_cap = INET6_ADDRSTRLEN + 1;
 			char nft_buf[nft_buf_cap] = {};
-			const s32 nft_n = snprintf(nft_buf, nft_buf_cap, "%d%s", 1, data_ctx_p->ip_str);
-			FAC_OUT(nft_n < 0 || nft_n >= nft_buf_cap, ret, out, server_log_fp,
+			const s32 nft_n = snprintf(nft_buf, nft_buf_cap, "%d%s", 1, client->ip_str);
+			FAC_OUT(nft_n < 0 || nft_n >= nft_buf_cap, ret, out, app->error_log_fp,
 					"[err] snprintf(): %d\n", nft_n);
 			nft_buf[nft_n] = '\0';
-			const s64 write_ret = write(data_ctx_p->write_fd, nft_buf, (u64)(nft_n+1));
-			if (write_ret < 0) FAC_LOG(server_log_fp, "[err] write(): write_ret, %s\n", strerror(errno));
+			const s64 write_ret = write(client->write_fd, nft_buf, (u64)(nft_n+1));
+			if (write_ret < 0) FAC_LOG(app->error_log_fp, "[%s] [%s] [err] write(): write_ret, %s\n",
+					client->time_str, client->ip_str, strerror(errno));
 		}
 
 		status_code = 429;
-		ret = net_443_err_write(app, data_ctx_p, status_code);
-		FAC_OUT(ret < 0, ret, out, server_log_fp, "[err] net_443_err_write()\n");
+		ret = net_443_err_write(app, client, status_code);
+		FAC_OUT(ret < 0, ret, out, app->error_log_fp, "[err] net_443_err_write()\n");
 		goto out;
 	}
 
@@ -661,31 +663,31 @@ static s32 _fws_443_run(const struct fws_app *app, struct fws_data_ctx *data_ctx
 	}
 
 	if (status_code != 0) {
-		ret = net_443_err_write(app, data_ctx_p, status_code);
-		FAC_OUT(ret < 0, ret, out, server_log_fp, "[err] net_443_err_write()\n");
+		ret = net_443_err_write(app, client, status_code);
+		FAC_OUT(ret < 0, ret, out, app->error_log_fp, "[err] net_443_err_write()\n");
 
 	} else {
 		struct fws_http_res http_res = {};
 		s32 res_ret = net_http_res_build(app, conf_p,  &http_req, &http_res,
 				file.path, sizeof(file.path));
-		FAC_OUT(res_ret < 0, ret, out, server_log_fp, "[err] net_http_res_build()\n");
+		FAC_OUT(res_ret < 0, ret, out, app->error_log_fp, "[err] net_http_res_build()\n");
 
 		if (http_req.origin[0] != '\0') {
 			http_res.is_origin_self = net_http_origin_self_check(app, &http_req, conf_p);
 		}
 		if (conf_p->use_hsts) http_res.hsts_max_age = conf_p->hsts_max_age;
-		ret = net_443_res_write(app, data_ctx_p, &http_res, file.size, &http_req);
-		FAC_OUT(ret < 0, ret, out, server_log_fp, "[err] net_443_res_write()\n");
+		ret = net_443_res_write(app, client, &http_res, file.size, &http_req);
+		FAC_OUT(ret < 0, ret, out, app->error_log_fp, "[err] net_443_res_write()\n");
 		if (res_ret == 304) {
 			ret = 0;
 			goto out;
 		}
 write:
-		data_ctx_p->want_write = 0;
-		ret = net_443_file_write(app, data_ctx_p, data_ctx_p->file_path);
-		FAC_OUT(ret < 0, ret, out, server_log_fp, "[err] net_443_file_write()\n");
+		client->want_write = 0;
+		ret = net_443_file_write(app, client, client->file_path);
+		FAC_OUT(ret < 0, ret, out, app->error_log_fp, "[err] net_443_file_write()\n");
 		if (ret == 1) {
-			data_ctx_p->want_write = 1;
+			client->want_write = 1;
 			ret = 1;
 			goto out;
 		}
@@ -693,32 +695,36 @@ write:
 
 	ret = 0;
 out:
-	if (data_ctx_p->ssl_status == FWS_SSL_STATUS_ACCEPT) {
+	if (client->ssl_status == FWS_SSL_STATUS_ACCEPT) {
 		if ((u64)log_acc > sizeof(web_log_buf)-1) {
-			FAC_LOG(server_log_fp, "[err] log fail to record\n");
+			FAC_LOG(app->error_log_fp, "[%s] [%s] [err] log fail to record\n",
+					client->time_str, client->ip_str);
 		} else {
 			log_acc += snprintf(web_log_buf+log_acc, sizeof(web_log_buf)-(u64)log_acc,
 					" %02u %u %s %s %s %s %s %s %s\n",
-					log_flag, data_ctx_p->conf_p->https_port,
+					log_flag, client->conf_p->https_port,
 					http_req.version, http_req.method, http_req.subdomain,
 					http_req.uri, http_req.lang, http_req.os, http_req.browser);
 		}
 
 		if ((u64)log_acc > sizeof(web_log_buf)-1) {
-			FAC_LOG(server_log_fp, "[err] log fail to record\n");
+			FAC_LOG(app->error_log_fp, "[%s] [%s] [err] log fail to record\n",
+					client->time_str, client->ip_str);
 		} else {
 			web_log_buf[log_acc] = '\0';
-			const s64 write_ret = write(data_ctx_p->write_fd, web_log_buf, (u64)(log_acc+1));
-			if (write_ret < 0) FAC_LOG(server_log_fp, "[err] write(): %s\n", strerror(errno));
+			const s64 write_ret = write(client->write_fd, web_log_buf, (u64)(log_acc+1));
+			if (write_ret < 0) FAC_LOG(app->error_log_fp, "[%s] [%s] [err] write(): %s\n",
+					client->time_str, client->ip_str, strerror(errno));
 		}
 	}
 
 	if (ret <= 0) {
-		epoll_ctl(data_ctx_p->epfd, EPOLL_CTL_DEL, data_ctx_p->fd, nullptr);
-		if (data_ctx_p->ssl_status == FWS_SSL_STATUS_ACCEPT) SSL_shutdown(ssl);
+		epoll_ctl(client->epfd, EPOLL_CTL_DEL, client->fd, nullptr);
+		if (client->ssl_status == FWS_SSL_STATUS_ACCEPT) SSL_shutdown(ssl);
 		FAC_FREE(ssl, SSL_free, nullptr);
-		FAC_FREE(data_ctx_p->fd, close, -1);
-		FAC_FREE(data_ctx_p, free, nullptr);
+		FAC_FREE(client->fd, close, -1);
+		if (ret < 0) FAC_LOG(app->error_log_fp, "[err] [%s] [%s]\n", client->time_str, client->ip_str);
+		FAC_FREE(client, free, nullptr);
 	}
 	return ret;
 }
