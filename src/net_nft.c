@@ -81,7 +81,6 @@ s32 net_nft_init(const struct fws_app *app, const struct fws_conf *conf) {
 	char *nft_buf = nullptr;
 	char *nft_ports_buf = nullptr;
 	s32 ret = -1;
-	FILE *server_log_fp = app->server_log_fp;
 
 	char name_buf[16] = {0};
 	s32 name_cnt = 0;
@@ -90,43 +89,43 @@ s32 net_nft_init(const struct fws_app *app, const struct fws_conf *conf) {
 		ret = _name_get(app, name_buf, sizeof(name_buf));
 		if (ret == 0) break;
 		name_cnt++;
-		FAC_OUT(name_cnt == 5, ret, out, server_log_fp, "[err] _name_get(): (name_cnt == 5)\n");
+		FAC_OUT(name_cnt == 5, ret, out, stderr, "[err] _name_get(): (name_cnt == 5)\n");
 		ret = poll(nullptr, 0, 1000);
-		FAC_OUT(ret < 0, ret, out, server_log_fp, "[err] poll(): %s\n", strerror(errno));
+		FAC_OUT(ret < 0, ret, out, stderr, "[err] poll(): %s\n", strerror(errno));
 	}
 
 	nft_ctx = nft_ctx_new(NFT_CTX_DEFAULT);
-	FAC_OUT(!nft_ctx, ret, out, server_log_fp, "[err] nft_ctx_new()\n");
+	FAC_OUT(!nft_ctx, ret, out, stderr, "[err] nft_ctx_new()\n");
 
 	ret = nft_ctx_buffer_error(nft_ctx);
-	FAC_OUT(ret < 0, ret, out, server_log_fp, "[err] nft_ctx_buffer_error()\n");
+	FAC_OUT(ret < 0, ret, out, stderr, "[err] nft_ctx_buffer_error()\n");
 	const char *nft_init_p = nft_init_fmt;
 	if (conf->test_mode) {
 		nft_init_p = nft_init_test_fmt;
 
 		static constexpr char nft_ports_fmt[] = "add element inet facows facows_ports { %d, %d };";
 		s32 nft_ports_n = snprintf(nullptr, 0, nft_ports_fmt, conf->http_port, conf->https_port);
-		FAC_OUT(nft_ports_n < 0 || nft_ports_n > FAC_U16_MAX, ret, out, server_log_fp,
+		FAC_OUT(nft_ports_n < 0 || nft_ports_n > FAC_U16_MAX, ret, out, stderr,
 				"[err] snprintf(): (nft_ports_n != [0, U16_MAX])\n");
 		nft_ports_buf = calloc((u32)(nft_ports_n+1), 1);
-		FAC_OUT(!nft_ports_buf, ret, out, server_log_fp, "[err] calloc(): %s\n", strerror(errno));
+		FAC_OUT(!nft_ports_buf, ret, out, stderr, "[err] calloc(): %s\n", strerror(errno));
 		ret = snprintf(nft_ports_buf, (u32)(nft_ports_n+1), nft_ports_fmt, conf->http_port, conf->https_port);
-		FAC_OUT(ret < 0 || ret >= nft_ports_n+1, ret, out, server_log_fp,
+		FAC_OUT(ret < 0 || ret >= nft_ports_n+1, ret, out, stderr,
 				"[err] snprintf(): (ret != [0, %d])\n", nft_ports_n);
 		ret = nft_run_cmd_from_buffer(nft_ctx, nft_ports_buf);
-		FAC_OUT(ret < 0, ret, out, server_log_fp,
+		FAC_OUT(ret < 0, ret, out, stderr,
 				"[err] nft_run_cmd_from_buffer(): %s\n", nft_ctx_get_error_buffer(nft_ctx));
 	}
 	s32 n = snprintf(nullptr, 0, nft_init_p, conf->pps_limit, conf->pps_burst, conf->ban_time,
 			conf->http_port, conf->https_port, conf->allow_ports, name_buf);
-	FAC_OUT(n < 0, ret, out, server_log_fp, "[err] snprintf(): (n < 0)\n");
+	FAC_OUT(n < 0, ret, out, stderr, "[err] snprintf(): (n < 0)\n");
 	nft_buf = calloc((u32)(n+1), 1);
-	FAC_OUT(!nft_buf, ret, out, server_log_fp, "[err] calloc(): %s\n", strerror(errno));
+	FAC_OUT(!nft_buf, ret, out, stderr, "[err] calloc(): %s\n", strerror(errno));
 	ret = snprintf(nft_buf, (u32)(n+1), nft_init_p, conf->pps_limit, conf->pps_burst, conf->ban_time,
 			conf->http_port, conf->https_port, conf->allow_ports, name_buf);
-	FAC_OUT(ret < 0 || ret >= n+1, ret, out, server_log_fp, "[err] snprintf(): (ret != [0, %d])\n", n);
+	FAC_OUT(ret < 0 || ret >= n+1, ret, out, stderr, "[err] snprintf(): (ret != [0, %d])\n", n);
 	ret = nft_run_cmd_from_buffer(nft_ctx, nft_buf);
-	FAC_OUT(ret < 0, ret, out, server_log_fp,
+	FAC_OUT(ret < 0, ret, out, stderr,
 			"[err] nft_run_cmd_from_buffer(): %s\n", nft_ctx_get_error_buffer(nft_ctx));
 
 	ret = 0;
@@ -141,13 +140,13 @@ s32 net_nft_fini(const struct fws_app *app, const struct fws_conf *conf_p) {
 	struct nft_ctx *nft_ctx = nullptr;
 	char *nft_ports_buf = nullptr;
 	s32 ret = -1;
-	FILE *server_log_fp = app->server_log_fp;
+	(void)app;
 
 	nft_ctx = nft_ctx_new(NFT_CTX_DEFAULT);
-	FAC_OUT(!nft_ctx, ret, out, server_log_fp, "[err] nft_ctx_new()\n");
+	FAC_OUT(!nft_ctx, ret, out, stderr, "[err] nft_ctx_new()\n");
 
 	ret = nft_ctx_buffer_error(nft_ctx);
-	FAC_OUT(ret < 0, ret, out, server_log_fp, "[err] nft_ctx_buffer_error()\n");
+	FAC_OUT(ret < 0, ret, out, stderr, "[err] nft_ctx_buffer_error()\n");
 	static constexpr char nft_fini_str[] = "delete table netdev facows; delete table inet facows;";
 	const char *nft_fini_p = nft_fini_str;
 	if (conf_p->test_mode) {
@@ -157,19 +156,19 @@ s32 net_nft_fini(const struct fws_app *app, const struct fws_conf *conf_p) {
 		nft_fini_p = nft_fini_test_str;
 
 		s32 nft_ports_n = snprintf(nullptr, 0, nft_fini_ports_fmt, conf_p->http_port, conf_p->https_port);
-		FAC_OUT(nft_ports_n < 0, ret, out, server_log_fp, "[err] snprintf(): nft_ports_n\n");
+		FAC_OUT(nft_ports_n < 0, ret, out, stderr, "[err] snprintf(): nft_ports_n\n");
 		nft_ports_buf = calloc((u32)(nft_ports_n+1), 1);
-		FAC_OUT(!nft_ports_buf, ret, out, server_log_fp, "[err] calloc(): %s\n", strerror(errno));
+		FAC_OUT(!nft_ports_buf, ret, out, stderr, "[err] calloc(): %s\n", strerror(errno));
 		ret = snprintf(nft_ports_buf, (u32)(nft_ports_n+1), nft_fini_ports_fmt,
 				conf_p->http_port, conf_p->https_port);
-		FAC_OUT(ret < 0 || ret >= nft_ports_n+1, ret, out, server_log_fp,
+		FAC_OUT(ret < 0 || ret >= nft_ports_n+1, ret, out, stderr,
 				"[err] snprintf(): (ret != [0, %d]\n", nft_ports_n);
 		ret = nft_run_cmd_from_buffer(nft_ctx, nft_ports_buf);
-		FAC_OUT(ret < 0, ret, out, server_log_fp,
+		FAC_OUT(ret < 0, ret, out, stderr,
 				"[err] nft_run_cmd_from_buffer(): %s\n", nft_ctx_get_error_buffer(nft_ctx));
 	}
 	ret = nft_run_cmd_from_buffer(nft_ctx, nft_fini_p);
-	FAC_OUT(ret < 0, ret, out, server_log_fp,
+	FAC_OUT(ret < 0, ret, out, stderr,
 			"[err] nft_run_cmd_from_buffer(): %s\n", nft_ctx_get_error_buffer(nft_ctx));
 
 	ret = 0;
@@ -183,7 +182,6 @@ s32 net_nft_dos_ban(const struct fws_app *app, const struct fws_conf *conf_p, st
 		const char *ip_buf, u32 ban_time) {
 	char *nft_buf = nullptr;
 	s32 ret = -1;
-	FILE *server_log_fp = app->server_log_fp;
 
 	static constexpr char nft_ban4_fmt[] = "add element netdev facows facows_ban4 {%s timeout %dm}";
 	const char *nft_ban4_p = nft_ban4_fmt;
@@ -205,25 +203,25 @@ s32 net_nft_dos_ban(const struct fws_app *app, const struct fws_conf *conf_p, st
 	if (ret == 0) {
 		ip_p += ipv4_map_str_len;
 		s32 cmd_n = snprintf(nullptr, 0, nft_ban4_p, ip_p, ban_time);
-		FAC_OUT(cmd_n < 0, ret, out, server_log_fp, "[err] snprintf(): cmd_n, ipv4\n");
+		FAC_OUT(cmd_n < 0, ret, out, app->server_log_fp, "[err] snprintf(): cmd_n, ipv4\n");
 		nft_buf = calloc((u32)(cmd_n+1), 1);
-		FAC_OUT(!nft_buf, ret, out, server_log_fp, "[err] calloc(): %s\n", strerror(errno));
+		FAC_OUT(!nft_buf, ret, out, app->server_log_fp, "[err] calloc(): %s\n", strerror(errno));
 		ret = snprintf(nft_buf, (u32)(cmd_n+1), nft_ban4_p, ip_p, ban_time);
-		FAC_OUT(ret < 0 || ret >= cmd_n+1, ret, out, server_log_fp, "[err] snprintf(): ret, ipv4\n");
+		FAC_OUT(ret < 0 || ret >= cmd_n+1, ret, out, app->server_log_fp, "[err] snprintf(): ret, ipv4\n");
 
 	} else {
 		s32 cmd_n = snprintf(nullptr, 0, nft_ban6_p, ip_p, ban_time);
-		FAC_OUT(cmd_n < 0, ret, out, server_log_fp, "[err] snprintf(): cmd_n, ipv6\n");
+		FAC_OUT(cmd_n < 0, ret, out, app->server_log_fp, "[err] snprintf(): cmd_n, ipv6\n");
 		nft_buf = calloc((u32)(cmd_n+1), 1);
-		FAC_OUT(!nft_buf, ret, out, server_log_fp, "[err] calloc(): %s\n", strerror(errno));
+		FAC_OUT(!nft_buf, ret, out, app->server_log_fp, "[err] calloc(): %s\n", strerror(errno));
 		ret = snprintf(nft_buf, (u32)(cmd_n+1), nft_ban6_p, ip_p, ban_time);
-		FAC_OUT(ret < 0 || ret >= cmd_n+1, ret, out, server_log_fp, "[err] snprintf(): ret, ipv6\n");
+		FAC_OUT(ret < 0 || ret >= cmd_n+1, ret, out, app->server_log_fp, "[err] snprintf(): ret, ipv6\n");
 	}
 
 	ret = nft_ctx_buffer_error(nft_ctx);
-	FAC_OUT(ret < 0, ret, out, server_log_fp, "[err] nft_ctx_buffer_error()\n");
+	FAC_OUT(ret < 0, ret, out, app->server_log_fp, "[err] nft_ctx_buffer_error()\n");
 	ret = nft_run_cmd_from_buffer(nft_ctx, nft_buf);
-	FAC_OUT(ret < 0, ret, out, server_log_fp,
+	FAC_OUT(ret < 0, ret, out, app->server_log_fp,
 			"[err] nft_run_cmd_from_buffer(): %s\n", nft_ctx_get_error_buffer(nft_ctx));
 
 	ret = 0;
@@ -236,11 +234,11 @@ static s32 _name_get(const struct fws_app *app, char *buf, u64 buf_n) {
 	FILE *fp = nullptr;
 	char *glp = nullptr;
 	s32 ret = -1;
-	FILE *server_log_fp = app->server_log_fp;
+	(void)app;
 
 	static constexpr char route_path[] = "/proc/net/route";
 	fp = fopen(route_path, "r");
-	FAC_OUT(!fp, ret, out, server_log_fp, "[err] fopen(): %s\n", strerror(errno));
+	FAC_OUT(!fp, ret, out, stderr, "[err] fopen(): %s\n", strerror(errno));
 
 	char dst_buf[16] = {};
 	char net_buf[16] = {};
@@ -250,7 +248,7 @@ static s32 _name_get(const struct fws_app *app, char *buf, u64 buf_n) {
 		s64 glr = getline(&glp, &gln, fp);
 		if (glr < 0) {
 			ret = ferror(fp);
-			FAC_OUT(ret != 0, ret, out, server_log_fp, "[err] getline()\n");
+			FAC_OUT(ret != 0, ret, out, stderr, "[err] getline()\n");
 			break;
 		}
 
@@ -260,12 +258,12 @@ static s32 _name_get(const struct fws_app *app, char *buf, u64 buf_n) {
 			ret = memcmp(dst_buf, route_dst, sizeof(route_dst)-1);
 			if (ret == 0) {
 				ret = snprintf(buf, buf_n, "%s", net_buf);
-				FAC_OUT(ret < 0 || (u32)ret >= buf_n, ret, out, server_log_fp, "[err] snprintf()\n");
+				FAC_OUT(ret < 0 || (u32)ret >= buf_n, ret, out, stderr, "[err] snprintf()\n");
 				break;
 			}
 		}
 	}
-	FAC_OUT(buf[0] == '\0', ret, out, server_log_fp, "[err] (buf[0] == '\\0')\n");
+	FAC_OUT(buf[0] == '\0', ret, out, stderr, "[err] (buf[0] == '\\0')\n");
 
 	ret = 0;
 out:
