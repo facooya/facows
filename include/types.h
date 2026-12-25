@@ -24,7 +24,7 @@ struct fws_data_ctx {
 	char ip_str[64];
 	char time_str[32];
 	u32 event;
-	s32 want_write;
+	bool want_write;
 	s32 fd;
 	s32 write_fd;
 	s32 ssl_status;

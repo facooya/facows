@@ -542,13 +542,23 @@ static s32 _fws_443_run(const struct fws_app *app, struct fws_data_ctx *client) 
 		if (!is_ktls) log_flag |= (1 << FWS_WEB_LOG_KTLS);
 	}
 
-	struct fws_http_req http_req = {};
-	/* TODO: delete write */
-	if (client->want_write == 1) goto write;
+	if (client->want_write) {
+		client->want_write = false;
+		ret = net_443_file_write(app, client, client->file_path);
+		FAC_OUT(ret < 0, ret, out, app->error_log_fp, "[err] net_443_file_write()\n");
+		if (ret == 1) {
+			client->want_write = true;
+			ret = 1;
+			goto out;
+		} else {
+			ret = 0;
+			goto out;
+		}
+	}
 
 	ret = net_443_read(app, client);
 	if (ret < 0) {
-		client->want_write = 0;
+		client->want_write = false;
 		client->file_len = 0;
 		if (ret != -2) {
 			log_flag |= (1 << FWS_WEB_LOG_READ);
@@ -563,6 +573,7 @@ static s32 _fws_443_run(const struct fws_app *app, struct fws_data_ctx *client) 
 		goto out;
 	}
 
+	struct fws_http_req http_req = {};
 	ret = net_http_req_parse(app, client->req_buf, &http_req, conf_p->domain, sizeof(conf_p->domain));
 	if (ret < 0) {
 		log_flag |= (1 << FWS_WEB_LOG_REQ_PARSE);
@@ -682,12 +693,12 @@ static s32 _fws_443_run(const struct fws_app *app, struct fws_data_ctx *client) 
 			ret = 0;
 			goto out;
 		}
-write:
-		client->want_write = 0;
+
+		client->want_write = false;
 		ret = net_443_file_write(app, client, client->file_path);
 		FAC_OUT(ret < 0, ret, out, app->error_log_fp, "[err] net_443_file_write()\n");
 		if (ret == 1) {
-			client->want_write = 1;
+			client->want_write = true;
 			ret = 1;
 			goto out;
 		}
