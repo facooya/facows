@@ -457,21 +457,12 @@ out:
 static s32 _fws_443_run(const struct fws_app *app, struct fws_data_ctx *client) {
 	enum fws_ssl_status : s32 {FWS_SSL_STATUS_NEW, FWS_SSL_STATUS_INIT, FWS_SSL_STATUS_ACCEPT,
 		FWS_SSL_STATUS_WANT_READ, FWS_SSL_STATUS_WANT_WRITE};
-	enum fws_web_log : u32 {FWS_WEB_LOG_SSL, FWS_WEB_LOG_KTLS, FWS_WEB_LOG_READ, FWS_WEB_LOG_REQ_PARSE,
+	enum fws_access_log : u32 {FWS_WEB_LOG_SSL, FWS_WEB_LOG_KTLS, FWS_WEB_LOG_READ, FWS_WEB_LOG_REQ_PARSE,
 		FWS_WEB_LOG_ERR_SSL, FWS_WEB_LOG_ERR_SYSCALL};
 	SSL *ssl = nullptr;
 	s32 ret = -1;
-	s32 log_acc = 0;
 	u32 log_flag = 0;
 	const u8 *ip_buf = client->ip_buf;
-
-	constexpr s32 web_log_buf_cap = 1024;
-	char web_log_buf[web_log_buf_cap] = {};
-	memset(web_log_buf, 0, sizeof(web_log_buf));
-	log_acc = snprintf(web_log_buf, (u32)web_log_buf_cap, "%d%s %s", 2,
-			client->time_str, client->ip_str);
-	FAC_OUT(log_acc < 0 || log_acc >= web_log_buf_cap, ret, out, app->error_log_fp,
-			"[err] snprintf(): %d\n", log_acc);
 
 	char err_buf[256] = {};
 	u64 err_code = 0;
@@ -713,25 +704,21 @@ static s32 _fws_443_run(const struct fws_app *app, struct fws_data_ctx *client) 
 	ret = 0;
 out:
 	if (client->ssl_status == FWS_SSL_STATUS_ACCEPT) {
-		if ((u64)log_acc > sizeof(web_log_buf)-1) {
-			FAC_LOG(app->error_log_fp, "[%s] [%s] [err] log fail to record\n",
-					client->time_str, client->ip_str);
-		} else {
-			log_acc += snprintf(web_log_buf+log_acc, sizeof(web_log_buf)-(u64)log_acc,
-					" %02u %u %s %s %s %s %s %s %s\n",
-					log_flag, client->conf_p->https_port,
-					http_req.version, http_req.method, http_req.subdomain,
-					http_req.uri, http_req.lang, http_req.os, http_req.browser);
-		}
+		constexpr s32 access_log_buf_cap = 1024;
+		char access_log_buf[access_log_buf_cap] = {};
+		memset(access_log_buf, 0, sizeof(access_log_buf));
 
-		if ((u64)log_acc > sizeof(web_log_buf)-1) {
-			FAC_LOG(app->error_log_fp, "[%s] [%s] [err] log fail to record\n",
-					client->time_str, client->ip_str);
+		s32 log_acc = snprintf(access_log_buf, sizeof(access_log_buf),
+				"[%s] [%s] %02u %u %s %s %s %s %s %s %s", client->time_str, client->ip_str,
+				log_flag, client->conf_p->https_port,
+				http_req.version, http_req.method, http_req.subdomain,
+				http_req.uri, http_req.lang, http_req.os, http_req.browser);
+		if (log_acc < 0 || (u32)log_acc > sizeof(access_log_buf)-1) {
+			FAC_LOG(app->error_log_fp, "[%s] [%s] [err] snprintf(): (log_acc != [0, %lu]\n",
+					client->time_str, client->ip_str, sizeof(access_log_buf)-1);
 		} else {
-			web_log_buf[log_acc] = '\0';
-			const s64 write_ret = write(client->write_fd, web_log_buf, (u64)(log_acc+1));
-			if (write_ret < 0) FAC_LOG(app->error_log_fp, "[%s] [%s] [err] write(): %s\n",
-					client->time_str, client->ip_str, strerror(errno));
+			access_log_buf[log_acc] = '\0';
+			fprintf(app->access_log_fp, "%s\n", access_log_buf);
 		}
 	}
 
