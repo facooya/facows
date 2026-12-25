@@ -21,6 +21,7 @@ struct fws_data_ctx {
 	u64 acc_read_n;
 	char file_buf[4096];
 	char req_buf[8192];
+	bool has_req;
 	char ip_str[64];
 	char time_str[32];
 	u32 event;

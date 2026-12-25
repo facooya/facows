@@ -168,6 +168,7 @@ void fws_child_run(const struct fws_app *app, struct fws_child_ctx *child_ctx_p)
 				ctl_data_ctx_p->fd = client_http_fd;
 				ctl_data_ctx_p->ssl_ctx_opq_p = nullptr;
 				ctl_data_ctx_p->event = EPOLLIN;
+				ctl_data_ctx_p->has_req = false;
 
 				fws_ctl.events = EPOLLIN;
 				fws_ctl.data.ptr = ctl_data_ctx_p;
@@ -212,6 +213,7 @@ void fws_child_run(const struct fws_app *app, struct fws_child_ctx *child_ctx_p)
 				ctl_data_ctx_p->epfd = fws_epfd;
 				ctl_data_ctx_p->ctl_opq_p = (u8*)&fws_ctl;
 				ctl_data_ctx_p->event = EPOLLIN;
+				ctl_data_ctx_p->has_req = false;
 
 				fws_ctl.events = EPOLLIN;
 				fws_ctl.data.ptr = ctl_data_ctx_p;
@@ -413,7 +415,7 @@ static s32 _fws_80_run(const struct fws_app *app, struct fws_data_ctx *client) {
 	FAC_OUT(ret < 0, ret, out, app->error_log_fp, "[err] setsockopt(): %s\n", strerror(errno));
 
 	struct fws_http_req http_req = {};
-	ret = net_80_443_redir(app, client->fd, client->conf_p, &http_req);
+	ret = net_80_443_redir(app, client->fd, client->conf_p, &http_req, client);
 	FAC_OUT(ret < 0, ret, out, app->error_log_fp, "[err] net_80_443_redir()\n");
 
 	ret = 0;
@@ -442,7 +444,11 @@ out:
 
 		epoll_ctl(client->epfd, EPOLL_CTL_DEL, client->fd, nullptr);
 		FAC_FREE(client->fd, close, -1);
-		if (ret < 0) FAC_LOG(app->error_log_fp, "[err] [%s] [%s]\n", client->time_str, client->ip_str);
+		if (ret < 0) {
+			FAC_LOG(app->error_log_fp, "[err] [%s] [%s]\n", client->time_str, client->ip_str);
+			if (client->has_req) FAC_LOG(app->error_dump_log_fp, "[err] [%s] [%s]\n%s",
+					client->time_str, client->ip_str, client->req_buf);
+		}
 		FAC_FREE(client, free, nullptr);
 	}
 	return ret;
@@ -729,6 +735,8 @@ out:
 		}
 	}
 
+	if (ret < 0 && client->has_req) FAC_LOG(app->error_dump_log_fp, "[err] [%s] [%s]\n%s",
+			client->time_str, client->ip_str, client->req_buf);
 	if (ret <= 0) {
 		epoll_ctl(client->epfd, EPOLL_CTL_DEL, client->fd, nullptr);
 		if (client->ssl_status == FWS_SSL_STATUS_ACCEPT) SSL_shutdown(ssl);

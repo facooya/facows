@@ -15,7 +15,7 @@
 #include "fac/out.h"
 
 s32 net_80_443_redir(const struct fws_app *app, s32 client_80_fd, const struct fws_conf *conf_p,
-		struct fws_http_req *http_req) {
+		struct fws_http_req *http_req, struct fws_data_ctx *client) {
 	char *res_buf = nullptr;
 	s32 ret = -1;
 
@@ -35,12 +35,16 @@ s32 net_80_443_redir(const struct fws_app *app, s32 client_80_fd, const struct f
 
 		recv_acc += (u32)recv_size;
 		FAC_OUT(recv_acc > recv_max, ret, out, app->error_log_fp, "[err] (recv_acc > recv_max)\n");
+		client->has_req = true;
 		recv_buf[recv_acc] = '\0';
 
 		static constexpr char nl2_str[] = "\r\n\r\n";
 		const char *nl2 = memmem(recv_buf, recv_acc, nl2_str, sizeof(nl2_str)-1);
 		if (nl2) break;
 	}
+
+	client->has_req = true;
+	memcpy(client->req_buf, recv_buf, recv_acc);
 
 	/* Parsing URI */
 	http_req->subdomain[0] = '\0';

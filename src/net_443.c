@@ -105,8 +105,10 @@ s32 net_443_read(const struct fws_app *app, struct fws_data_ctx *client_ctx) {
 			goto out;
 		}
 
+		client_ctx->has_req = true;
 		acc_read_n += (u32)read_ret;
 		if (acc_read_n >= buf_n-1) {
+			client_ctx->req_buf[buf_n-1] = '\0';
 			ret = -431;
 			goto out;
 		}
@@ -128,7 +130,10 @@ out:
 		ctl.data.ptr = (void *) client_ctx;
 		epoll_ctl(client_ctx->epfd, EPOLL_CTL_MOD, client_ctx->fd, &ctl);
 	}
-	if (ret < 0) client_ctx->acc_read_n = 0;
+	if (ret < 0) {
+		client_ctx->req_buf[client_ctx->acc_read_n] = '\0';
+		client_ctx->acc_read_n = 0;
+	}
 	return ret;
 }
 
